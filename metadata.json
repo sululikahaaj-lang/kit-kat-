@@ -1,0 +1,6 @@
+{
+  "name": "KitKat Invest - Daily Income & Withdrawal",
+  "description": "A high-yield daily investment and withdrawal app featuring KitKat and biscuit investment plans, deposit/recharge, daily earnings collection, and transaction records.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

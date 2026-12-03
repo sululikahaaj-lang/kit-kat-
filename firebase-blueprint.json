@@ -1,0 +1,55 @@
+{
+  "entities": {
+    "User": {
+      "properties": {
+        "phoneNumber": { "type": "string", "maxLength": 15 },
+        "balance": { "type": "number" },
+        "totalRecharged": { "type": "number" },
+        "totalWithdrawn": { "type": "number" },
+        "currentVipLevel": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "Investment": {
+      "properties": {
+        "phoneNumber": { "type": "string", "maxLength": 15 },
+        "planId": { "type": "string" },
+        "planName": { "type": "string" },
+        "price": { "type": "number" },
+        "daily": { "type": "number" },
+        "total": { "type": "number" },
+        "daysRemaining": { "type": "number" },
+        "totalDays": { "type": "number" },
+        "purchaseDate": { "type": "string" },
+        "status": { "type": "string" }
+      }
+    },
+    "Transaction": {
+      "properties": {
+        "phoneNumber": { "type": "string", "maxLength": 15 },
+        "type": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string" },
+        "status": { "type": "string" },
+        "refNo": { "type": "string" },
+        "bankName": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "paths": {
+      "/users/{phoneNumber}": {
+        "schema": "User",
+        "description": "User profile and wallet storage"
+      },
+      "/users/{phoneNumber}/investments/{invId}": {
+        "schema": "Investment",
+        "description": "Active user investments"
+      },
+      "/users/{phoneNumber}/transactions/{txId}": {
+        "schema": "Transaction",
+        "description": "User transaction history"
+      }
+    }
+  }
+}
