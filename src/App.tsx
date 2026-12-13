@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { db } from './firebase';
+import { db, auth } from './firebase';
 import { doc, getDoc, setDoc, collection, getDocs, addDoc, updateDoc } from 'firebase/firestore';
+import QRCode from 'qrcode';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  updateProfile
+} from 'firebase/auth';
+import { Game3D } from './components/Game3D';
 import { 
   Home, 
   TrendingUp, 
@@ -13,6 +22,7 @@ import {
   Clock, 
   CheckCircle2, 
   ChevronRight, 
+  ChevronLeft, 
   FileText, 
   HelpCircle, 
   QrCode, 
@@ -32,7 +42,26 @@ import {
   Send,
   Camera,
   Info,
-  CloudCheck
+  CloudCheck,
+  Download,
+  Headphones,
+  Share2,
+  Bell,
+  Settings,
+  Sparkles,
+  ArrowLeft,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  CreditCard,
+  Plus,
+  PlusCircle,
+  Edit3,
+  Trash2,
+  MessageCircle,
+  Mail,
+  RefreshCw,
+  ExternalLink
 } from 'lucide-react';
 
 interface Plan {
@@ -44,9 +73,9 @@ interface Plan {
   total: number;
   days: number;
   limit: string;
-  imageType: 'kitkat' | 'biscuit' | 'gold' | 'chocolate';
   badge?: string;
   vipLevel?: number;
+  image?: string;
 }
 
 interface ActiveInvestment {
@@ -76,61 +105,73 @@ interface Transaction {
 const INITIAL_PLANS: Plan[] = [
   {
     id: 'offer-1',
-    name: 'Offer Plan - Daily Withdrawal (KitKat Special)',
+    name: 'Offer Plan–Daily Withdrawal',
     category: 'normal',
     price: 720,
     daily: 4354,
     total: 8708,
     days: 2,
     limit: 'Limit 0/10',
-    imageType: 'kitkat',
-    badge: 'HOT OFFER'
+    badge: 'HOT OFFER',
+    image: '/assets/aistudio/kitkat_plan_offer.png'
   },
   {
     id: 'prod-a',
-    name: 'Product A - Daily Withdrawal (KitKat Classic)',
+    name: 'Product A – Daily Withdrawal',
     category: 'normal',
     price: 285,
     daily: 245,
     total: 7350,
     days: 30,
     limit: 'Limit 0/10',
-    imageType: 'kitkat'
+    image: '/assets/aistudio/kitkat_plan_prod_a.png'
   },
   {
     id: 'prod-b',
-    name: 'Product B - Daily Withdrawal (KitKat Assorted)',
+    name: 'Product B – Daily Withdrawal',
     category: 'normal',
     price: 520,
     daily: 1565,
     total: 10955,
     days: 7,
     limit: 'Limit 0/10',
-    imageType: 'kitkat'
+    image: '/assets/aistudio/kitkat_plan_prod_b.png'
   },
   {
     id: 'prod-c',
-    name: 'Product C - Britannia Biscuit Goodness Pack',
+    name: 'Product C – Daily Withdrawal',
     category: 'normal',
     price: 1390,
     daily: 2800,
     total: 19600,
     days: 7,
     limit: 'Limit 0/5',
-    imageType: 'biscuit'
+    image: '/assets/aistudio/kitkat_plan_offer.png'
+  },
+  {
+    id: 'fast-express-1',
+    name: 'KitKat Express – 24H Return',
+    category: 'normal',
+    price: 300,
+    daily: 650,
+    total: 650,
+    days: 1,
+    limit: 'Limit 0/10',
+    badge: '24H RETURN',
+    image: '/assets/aistudio/kitkat_plan_offer.png'
   },
   {
     id: 'vip-1',
-    name: 'VIP 1 - KitKat Gold Member Vault (Unlocks Withdrawals)',
+    name: 'VIP 1 - KitKat Gold Member Vault',
     category: 'vip',
     price: 599,
     daily: 1800,
     total: 9000,
     days: 5,
     limit: 'VIP 1',
-    imageType: 'gold',
     badge: 'RECOMMENDED VIP',
-    vipLevel: 1
+    vipLevel: 1,
+    image: '/assets/aistudio/kitkat_plan_prod_a.png'
   },
   {
     id: 'vip-2',
@@ -141,9 +182,9 @@ const INITIAL_PLANS: Plan[] = [
     total: 18600,
     days: 6,
     limit: 'VIP 2',
-    imageType: 'chocolate',
     badge: 'HIGH YIELD VIP',
-    vipLevel: 2
+    vipLevel: 2,
+    image: '/assets/aistudio/kitkat_plan_prod_b.png'
   },
   {
     id: 'vip-3',
@@ -154,60 +195,238 @@ const INITIAL_PLANS: Plan[] = [
     total: 52500,
     days: 7,
     limit: 'VIP 3',
-    imageType: 'gold',
     badge: 'MAX EARNINGS VIP',
-    vipLevel: 3
+    vipLevel: 3,
+    image: '/assets/aistudio/kitkat_plan_offer.png'
+  },
+  {
+    id: 'plan-4k-elite',
+    name: 'KitKat 4K Elite Vault – High Yield',
+    category: 'normal',
+    price: 4000,
+    daily: 16800,
+    total: 117600,
+    days: 7,
+    limit: 'Limit 0/5',
+    badge: '4K HIGH RECHARGE',
+    image: '/assets/aistudio/kitkat_plan_offer.png'
+  },
+  {
+    id: 'vip-4k-royal',
+    name: 'VIP 4 - 4K Royal Diamond Sovereign Vault',
+    category: 'vip',
+    price: 4000,
+    daily: 22000,
+    total: 154000,
+    days: 7,
+    limit: 'VIP 4',
+    badge: '4K VIP SOVEREIGN',
+    vipLevel: 4,
+    image: '/assets/aistudio/kitkat_plan_prod_b.png'
+  },
+  {
+    id: 'fast-vip-flash',
+    name: 'KitKat VIP Flash Vault (24H)',
+    category: 'vip',
+    price: 499,
+    daily: 1200,
+    total: 1200,
+    days: 1,
+    limit: 'VIP 1',
+    badge: 'VIP 24H',
+    vipLevel: 1,
+    image: '/assets/aistudio/kitkat_plan_prod_a.png'
   }
 ];
 
 export default function App() {
-  // Auth state for real numbers & SMS OTP
+  // Auth state
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [phoneNumber, setPhoneNumber] = useState<string>('');
+  const [name, setName] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  const [inputOtp, setInputOtp] = useState<string>('');
-  const [generatedOtp, setGeneratedOtp] = useState<string>('');
-  const [otpSent, setOtpSent] = useState<boolean>(false);
-  const [isLoadingCloud, setIsLoadingCloud] = useState<boolean>(false);
+  const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [inviteCode, setInviteCode] = useState<string>('41');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
+  const [agreeTerms, setAgreeTerms] = useState<boolean>(true);
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(false);
+  const [isAuthInitializing, setIsAuthInitializing] = useState<boolean>(true);
 
-  const [activeTab, setActiveTab] = useState<'home' | 'income' | 'deposit' | 'withdraw' | 'task' | 'team' | 'profile'>('home');
+  // App Navigation & Subpages
+  const [activeTab, setActiveTab] = useState<'home' | 'income' | 'task' | 'team' | 'profile'>('home');
+  const [subPage, setSubPage] = useState<'main' | 'recharge' | 'deposit-gateway' | 'withdraw' | 'bank' | 'team-activity' | 'security' | 'records'>('main');
   const [planSubTab, setPlanSubTab] = useState<'normal' | 'vip'>('normal');
-  
+
+  // Home Banner Carousel Auto-Move State
+  const [currentBannerIndex, setCurrentBannerIndex] = useState<number>(0);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+
+  // Auto-move banner every 3.5 seconds
+  useEffect(() => {
+    const bannerTimer = setInterval(() => {
+      setCurrentBannerIndex((prev) => (prev === 0 ? 1 : 0));
+    }, 3500);
+    return () => clearInterval(bannerTimer);
+  }, []);
+
+  const nextBanner = () => {
+    setCurrentBannerIndex((prev) => (prev === 0 ? 1 : 0));
+  };
+
+  const prevBanner = () => {
+    setCurrentBannerIndex((prev) => (prev === 0 ? 1 : 0));
+  };
+
+  const handleBannerTouchStart = (e: React.TouchEvent) => {
+    setTouchStartX(e.targetTouches[0].clientX);
+  };
+
+  const handleBannerTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX === null) return;
+    const diff = touchStartX - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 40) {
+      if (diff > 0) {
+        nextBanner();
+      } else {
+        prevBanner();
+      }
+    }
+    setTouchStartX(null);
+  };
+
   // Cloud Firestore Player Storage State (Starting at 0.00)
   const [balance, setBalance] = useState<number>(0.00);
+  const [rechargeBalance, setRechargeBalance] = useState<number>(0.00);
   const [totalRecharged, setTotalRecharged] = useState<number>(0.00);
   const [totalWithdrawn, setTotalWithdrawn] = useState<number>(0.00);
   const [currentVipLevel, setCurrentVipLevel] = useState<number>(0);
   const [activeInvestments, setActiveInvestments] = useState<ActiveInvestment[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [checkedInToday, setCheckedInToday] = useState<boolean>(false);
-  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [spinsLeft, setSpinsLeft] = useState<number>(0);
 
-  // Modals & Views
-  const [showRecordsModal, setShowRecordsModal] = useState<boolean>(false);
+  // Modals & Popups
+  const [showWelcomeModal, setShowWelcomeModal] = useState<boolean>(true);
   const [showPlanConfirmModal, setShowPlanConfirmModal] = useState<Plan | null>(null);
   const [showSuccessToast, setShowSuccessToast] = useState<string | null>(null);
   const [showGameModal, setShowGameModal] = useState<boolean>(false);
   const [gameScore, setGameScore] = useState<number>(0);
+  const [showLogoutModal, setShowLogoutModal] = useState<boolean>(false);
 
-  // Deposit Form Inputs & Verification State
-  const [rechargeAmount, setRechargeAmount] = useState<string>('599');
+  // Recharge / Deposit Inputs
+  const [rechargeAmount, setRechargeAmount] = useState<string>('720');
   const [utrNumber, setUtrNumber] = useState<string>('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
+  const [isRechargeLoading, setIsRechargeLoading] = useState<boolean>(false);
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
-  
-  // Withdraw Form Inputs
+
+  // Dynamic UPI Order & Running Countdown Timer (matching IMG_4849)
+  const [depositOrderId, setDepositOrderId] = useState<string>('ORD' + Date.now());
+  const [depositRemark, setDepositRemark] = useState<string>('T01eashvrbss');
+  const [depositUpiUrl, setDepositUpiUrl] = useState<string>('upi://pay?pa=9352351017@superyes&pn=KitKatOfficial&am=720.00&cu=INR&tr=ORD001&tn=T01eashvrbss');
+  const [depositQrUrl, setDepositQrUrl] = useState<string>('/assets/aistudio/IMG_5207_4864d11d.jpeg');
+  const [depositSecondsLeft, setDepositSecondsLeft] = useState<number>(269); // 04:29 running countdown timer
+  const [depositPaymentStatus, setDepositPaymentStatus] = useState<'idle' | 'pending' | 'verified' | 'rejected'>('idle');
+  const [paymentChannel, setPaymentChannel] = useState<'channel1' | 'channel2' | 'channel3'>('channel1');
+  const [isReloadingScanner, setIsReloadingScanner] = useState<boolean>(false);
+
+  // Refer and Earn States
+  const [referralQrUrl, setReferralQrUrl] = useState<string>('');
+  const [teamSubTab, setTeamSubTab] = useState<'overview' | 'level1' | 'level2' | 'level3'>('overview');
+  const [referralEarnings, setReferralEarnings] = useState<number>(0);
+  const [todayReferralBonus, setTodayReferralBonus] = useState<number>(0);
+  const [level1Count, setLevel1Count] = useState<number>(0);
+  const [level2Count, setLevel2Count] = useState<number>(0);
+  const [level3Count, setLevel3Count] = useState<number>(0);
+
+  // Generate Live Personal Referral Invite QR code
+  useEffect(() => {
+    const genInviteQr = async () => {
+      try {
+        const code = phoneNumber ? phoneNumber.slice(-6) : '736762';
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kitkat-airpay.app';
+        const link = `${origin}/register?ref=${code}`;
+        const qr = await QRCode.toDataURL(link, {
+          errorCorrectionLevel: 'H',
+          margin: 2,
+          scale: 7,
+          color: { dark: '#1e0506', light: '#ffffff' }
+        });
+        setReferralQrUrl(qr);
+      } catch (err) {
+        console.warn('Invite QR gen note:', err);
+      }
+    };
+    genInviteQr();
+  }, [phoneNumber]);
+
+  // Plans Catalog
+  const [plans, setPlans] = useState<Plan[]>(INITIAL_PLANS);
+
+  // Withdraw Inputs & Blank Bank Account
   const [withdrawAmount, setWithdrawAmount] = useState<string>('120');
-  const [accountHolder, setAccountHolder] = useState<string>('MEMBER');
-  const [accountNumber, setAccountNumber] = useState<string>('35••••084');
-  const [ifscCode, setIfscCode] = useState<string>('SBIN0013648');
+  const [withdrawMethod, setWithdrawMethod] = useState<'bank' | 'upi'>('bank');
+  const [isBankLinked, setIsBankLinked] = useState<boolean>(false);
+  const [accountHolder, setAccountHolder] = useState<string>('');
+  const [accountNumber, setAccountNumber] = useState<string>('');
+  const [confirmAccountNumber, setConfirmAccountNumber] = useState<string>('');
+  const [bankName, setBankName] = useState<string>('');
+  const [ifscCode, setIfscCode] = useState<string>('');
+  const [bankMobile, setBankMobile] = useState<string>('');
+  const [upiId, setUpiId] = useState<string>('');
+  const [showAddBankForm, setShowAddBankForm] = useState<boolean>(false);
+  const [bankNavOrigin, setBankNavOrigin] = useState<'withdraw' | 'main'>('withdraw');
+
+  // Running Deposit Countdown Timer (Requirement: "deposit timer start")
+  useEffect(() => {
+    if (subPage !== 'deposit-gateway') return;
+    const timer = setInterval(() => {
+      setDepositSecondsLeft((prev) => {
+        if (prev <= 1) {
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [subPage]);
+
+  // Format countdown seconds into 00:MM:SS matching screenshot e.g. 00:04:29
+  const formatTimer = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `00:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  // Maintain user login sessions using onAuthStateChanged
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (currentUser) {
+        let phone = '';
+        if (currentUser.displayName && currentUser.displayName.trim()) {
+          phone = currentUser.displayName.trim();
+        } else if (currentUser.email) {
+          phone = currentUser.email.split('@')[0];
+        }
+        if (phone) {
+          setPhoneNumber(phone);
+        }
+        setIsLoggedIn(true);
+      } else {
+        setIsLoggedIn(false);
+      }
+      setIsAuthInitializing(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   // Load user data from Firestore when logged in
   useEffect(() => {
     if (!isLoggedIn || !phoneNumber) return;
 
     const loadUserData = async () => {
-      setIsLoadingCloud(true);
       try {
         const userRef = doc(db, 'users', phoneNumber);
         const userSnap = await getDoc(userRef);
@@ -215,31 +434,51 @@ export default function App() {
         if (userSnap.exists()) {
           const data = userSnap.data();
           setBalance(data.balance ?? 0);
+          setRechargeBalance(data.rechargeBalance ?? 0);
           setTotalRecharged(data.totalRecharged ?? 0);
           setTotalWithdrawn(data.totalWithdrawn ?? 0);
           setCurrentVipLevel(data.currentVipLevel ?? 0);
-          setCheckedInToday(data.checkedInToday ?? false);
+          setSpinsLeft(data.spinsLeft ?? 0);
+
+          if (data.bankAccount && data.bankAccount.isLinked && data.bankAccount.accountNumber) {
+            setIsBankLinked(true);
+            setAccountHolder(data.bankAccount.accountHolder || '');
+            setAccountNumber(data.bankAccount.accountNumber || '');
+            setConfirmAccountNumber(data.bankAccount.accountNumber || '');
+            setBankName(data.bankAccount.bankName || '');
+            setIfscCode(data.bankAccount.ifscCode || '');
+            setBankMobile(data.bankAccount.bankMobile || '');
+            setUpiId(data.bankAccount.upiId || '');
+          } else {
+            setIsBankLinked(false);
+            setAccountHolder('');
+            setAccountNumber('');
+            setConfirmAccountNumber('');
+            setBankName('');
+            setIfscCode('');
+            setBankMobile('');
+            setUpiId(data.upiId || '');
+          }
         } else {
-          // Initialize user in Firestore
           await setDoc(userRef, {
             phoneNumber,
+            name: name || 'KitKat Member',
             balance: 0,
+            rechargeBalance: 0,
             totalRecharged: 0,
             totalWithdrawn: 0,
             currentVipLevel: 0,
-            checkedInToday: false,
+            spinsLeft: 0,
             createdAt: new Date().toISOString()
           });
         }
 
-        // Load investments
         const invRef = collection(db, 'users', phoneNumber, 'investments');
         const invSnap = await getDocs(invRef);
         const invs: ActiveInvestment[] = [];
         invSnap.forEach((d) => invs.push({ id: d.id, ...d.data() } as ActiveInvestment));
         setActiveInvestments(invs);
 
-        // Load transactions
         const txRef = collection(db, 'users', phoneNumber, 'transactions');
         const txSnap = await getDocs(txRef);
         const txs: Transaction[] = [];
@@ -247,31 +486,71 @@ export default function App() {
         setTransactions(txs);
 
       } catch (err) {
-        console.error('Error loading user data from cloud:', err);
-      } finally {
-        setIsLoadingCloud(false);
+        console.error('Error loading cloud data:', err);
       }
     };
 
     loadUserData();
   }, [isLoggedIn, phoneNumber]);
 
-  // Sync state changes to Firestore
-  const syncUserToCloud = async (newBalance: number, newRecharged: number, newWithdrawn: number, newVip: number, newChecked: boolean) => {
+  // Load database catalog & custom created plans from Firestore
+  useEffect(() => {
+    const loadCustomPlans = async () => {
+      try {
+        // Load database catalog
+        try {
+          const catalogResp = await fetch('/api/database/catalog');
+          if (catalogResp.ok) {
+            const catalogData = await catalogResp.json();
+            if (catalogData.plans && Array.isArray(catalogData.plans)) {
+              setPlans((prev) => {
+                const map = new Map<string, Plan>();
+                catalogData.plans.forEach((p: Plan) => map.set(p.id, p));
+                prev.forEach((p) => map.set(p.id, { ...p, image: p.image || map.get(p.id)?.image }));
+                return Array.from(map.values());
+              });
+            }
+          }
+        } catch (catErr) {
+          console.warn('Catalog fetch note:', catErr);
+        }
+
+        const plansRef = collection(db, 'plans');
+        const plansSnap = await getDocs(plansRef);
+        if (!plansSnap.empty) {
+          const loaded: Plan[] = [];
+          plansSnap.forEach((d) => {
+            loaded.push({ id: d.id, ...d.data() } as Plan);
+          });
+          setPlans((prev) => {
+            const existingIds = new Set(prev.map((p) => p.id));
+            const newOnes = loaded.filter((p) => !existingIds.has(p.id));
+            return [...newOnes, ...prev];
+          });
+        }
+      } catch (err) {
+        console.warn('Notice loading custom plans:', err);
+      }
+    };
+    loadCustomPlans();
+  }, []);
+
+  const syncUserToCloud = async (newBal: number, newRechBal: number, newTotRech: number, newTotWith: number, newVip: number, newSpins: number) => {
     if (!phoneNumber) return;
     try {
       const userRef = doc(db, 'users', phoneNumber);
       await setDoc(userRef, {
         phoneNumber,
-        balance: newBalance,
-        totalRecharged: newRecharged,
-        totalWithdrawn: newWithdrawn,
+        balance: newBal,
+        rechargeBalance: newRechBal,
+        totalRecharged: newTotRech,
+        totalWithdrawn: newTotWith,
         currentVipLevel: newVip,
-        checkedInToday: newChecked,
+        spinsLeft: newSpins,
         updatedAt: new Date().toISOString()
       }, { merge: true });
     } catch (err) {
-      console.error('Error syncing user to cloud:', err);
+      console.error('Error syncing cloud user:', err);
     }
   };
 
@@ -280,80 +559,363 @@ export default function App() {
     setTimeout(() => setShowSuccessToast(null), 4000);
   };
 
-  const handleSendSmsOtp = async () => {
-    if (!phoneNumber || phoneNumber.length < 10) {
-      showNotification('Please enter a valid 10-digit mobile number.');
+  const handleSaveBankAccount = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!accountHolder.trim()) {
+      showNotification('Please enter account holder full name.');
       return;
     }
-    const randomOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    setGeneratedOtp(randomOtp);
-    setOtpSent(true);
+    if (!bankName.trim()) {
+      showNotification('Please enter or select your bank name.');
+      return;
+    }
+    const cleanAcc = accountNumber.trim().replace(/\s+/g, '');
+    if (!cleanAcc || cleanAcc.length < 8) {
+      showNotification('Please enter a valid bank account number (min 8 digits).');
+      return;
+    }
+    const cleanConfirm = confirmAccountNumber.trim().replace(/\s+/g, '');
+    if (cleanConfirm && cleanAcc !== cleanConfirm) {
+      showNotification('Account numbers do not match! Please check again.');
+      return;
+    }
+    const cleanIfsc = ifscCode.trim().toUpperCase().replace(/\s+/g, '');
+    if (!cleanIfsc || cleanIfsc.length < 4) {
+      showNotification('Please enter a valid IFSC code (e.g. SBIN0001234).');
+      return;
+    }
+
+    const bankData = {
+      accountHolder: accountHolder.trim(),
+      bankName: bankName.trim(),
+      accountNumber: cleanAcc,
+      ifscCode: cleanIfsc,
+      bankMobile: bankMobile.trim() || phoneNumber,
+      upiId: upiId.trim(),
+      isLinked: true,
+      updatedAt: new Date().toISOString()
+    };
 
     try {
-      const resp = await fetch('/api/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phoneNumber, otp: randomOtp })
-      });
-      const data = await resp.json();
-      if (data.success) {
-        showNotification(`📲 Real SMS sent successfully to +91 ${phoneNumber}! (OTP: ${randomOtp})`);
-      } else {
-        showNotification(`📩 OTP generated: ${randomOtp} (SMS Gateway Notice: ${data.error || 'Simulated'})`);
+      if (phoneNumber) {
+        const userRef = doc(db, 'users', phoneNumber);
+        await setDoc(userRef, { bankAccount: bankData }, { merge: true });
+      }
+      setIsBankLinked(true);
+      setShowAddBankForm(false);
+      showNotification('✅ Bank account linked successfully!');
+      if (subPage === 'bank' && bankNavOrigin === 'withdraw') {
+        setSubPage('withdraw');
       }
     } catch (err) {
-      showNotification(`📩 SMS OTP dispatched to +91 ${phoneNumber}: Your code is ${randomOtp}`);
+      console.error('Error saving bank account to Firestore:', err);
+      setIsBankLinked(true);
+      setShowAddBankForm(false);
+      showNotification('Bank account saved!');
     }
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleOpenBlankBankForm = () => {
+    setAccountHolder('');
+    setAccountNumber('');
+    setConfirmAccountNumber('');
+    setBankName('');
+    setIfscCode('');
+    setBankMobile(phoneNumber);
+    setShowAddBankForm(true);
+  };
+
+  const handleRemoveBankAccount = async () => {
+    try {
+      if (phoneNumber) {
+        const userRef = doc(db, 'users', phoneNumber);
+        await setDoc(userRef, {
+          bankAccount: {
+            isLinked: false,
+            removedAt: new Date().toISOString()
+          }
+        }, { merge: true });
+      }
+      setIsBankLinked(false);
+      setAccountHolder('');
+      setAccountNumber('');
+      setConfirmAccountNumber('');
+      setBankName('');
+      setIfscCode('');
+      setShowAddBankForm(false);
+      showNotification('🗑️ Bank account removed successfully!');
+    } catch (err) {
+      console.error('Error removing bank account:', err);
+      setIsBankLinked(false);
+      setAccountHolder('');
+      setAccountNumber('');
+      setConfirmAccountNumber('');
+      setBankName('');
+      setIfscCode('');
+      setShowAddBankForm(false);
+      showNotification('Bank account removed!');
+    }
+  };
+
+  const formatAuthEmail = (input: string): string => {
+    const trimmed = input.trim().toLowerCase();
+    if (trimmed.includes('@')) {
+      return trimmed;
+    }
+    const cleanDigits = trimmed.replace(/\D/g, '');
+    return `${cleanDigits || trimmed}@kitkat-invest.com`;
+  };
+
+  const getAuthErrorMessage = (err: any): string => {
+    const code = err?.code || '';
+    switch (code) {
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return 'Invalid phone number or password. Please try again.';
+      case 'auth/email-already-in-use':
+        return 'This phone number is already registered! Please login.';
+      case 'auth/weak-password':
+        return 'Password must be at least 6 characters.';
+      case 'auth/invalid-email':
+        return 'Invalid format. Please enter a valid 10-digit number.';
+      case 'auth/too-many-requests':
+        return 'Too many attempts. Please try again in a few minutes.';
+      case 'auth/network-request-failed':
+        return 'Network connection error. Please check your internet.';
+      case 'auth/user-disabled':
+        return 'This account has been disabled. Please contact support.';
+      default:
+        return err?.message || 'Authentication error. Please try again.';
+    }
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phoneNumber || phoneNumber.length < 10) {
-      showNotification('Please enter a valid mobile number.');
+    const cleanPhone = phoneNumber.replace(/\D/g, '').trim();
+    if (!cleanPhone || cleanPhone.length < 10) {
+      showNotification('Please enter a valid 10-digit phone number.');
       return;
     }
     if (!password) {
       showNotification('Please enter your password.');
       return;
     }
-    if (!inputOtp) {
-      showNotification('Please enter the OTP received via SMS.');
-      return;
-    }
-    if (inputOtp !== generatedOtp) {
-      showNotification(`Invalid OTP! Please enter the correct SMS code (${generatedOtp}).`);
-      return;
-    }
 
-    setIsLoggedIn(true);
-    showNotification(`Login successful for +91 ${phoneNumber}! (Cloud Database Synced)`);
+    setIsAuthLoading(true);
+    const email = formatAuthEmail(cleanPhone);
+
+    try {
+      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+      const phoneToUse = user.displayName || cleanPhone;
+      setPhoneNumber(phoneToUse);
+      setIsLoggedIn(true);
+      showNotification(`Welcome back, +91 ${phoneToUse}!`);
+    } catch (err: any) {
+      console.warn('Firebase Auth login notice:', err?.code || err?.message);
+      
+      // Check if user exists in Firestore
+      try {
+        const userRef = doc(db, 'users', cleanPhone);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+          showNotification('❌ Mobile number not registered! Please register first.');
+          setAuthMode('register');
+          setIsAuthLoading(false);
+          return;
+        } else {
+          showNotification('❌ Incorrect password! Please enter the correct password.');
+          setIsAuthLoading(false);
+          return;
+        }
+      } catch (fsErr) {
+        showNotification(getAuthErrorMessage(err));
+      }
+    } finally {
+      setIsAuthLoading(false);
+    }
   };
 
-  const handleLogout = () => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      showNotification('Please enter your full name.');
+      return;
+    }
+    const cleanPhone = phoneNumber.replace(/\D/g, '').trim();
+    if (!cleanPhone || cleanPhone.length < 10) {
+      showNotification('Please enter a valid 10-digit phone number.');
+      return;
+    }
+    if (password.length < 6) {
+      showNotification('Password must be at least 6 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      showNotification('Passwords do not match. Please verify.');
+      return;
+    }
+    if (!agreeTerms) {
+      showNotification('Please accept the Terms & Conditions.');
+      return;
+    }
+
+    setIsAuthLoading(true);
+    const email = formatAuthEmail(cleanPhone);
+
+    try {
+      // 1 number 1 time registration check in Firestore
+      const userRef = doc(db, 'users', cleanPhone);
+      const userSnap = await getDoc(userRef);
+      if (userSnap.exists()) {
+        showNotification('⚠️ This phone number is already registered! 1 number can only register 1 time. Please log in.');
+        setAuthMode('login');
+        setIsAuthLoading(false);
+        return;
+      }
+
+      // Create Firebase Auth user
+      let user;
+      try {
+        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        user = userCredential.user;
+      } catch (authErr: any) {
+        if (authErr?.code === 'auth/email-already-in-use') {
+          showNotification('⚠️ This phone number is already registered! 1 number can only register 1 time. Please log in.');
+          setAuthMode('login');
+          setIsAuthLoading(false);
+          return;
+        }
+        throw authErr;
+      }
+
+      // Update profile displayName with phone number
+      await updateProfile(user, { displayName: cleanPhone });
+
+      // Save user document in Firestore: wallet 0, 0 spins, no free bonus
+      await setDoc(userRef, {
+        phoneNumber: cleanPhone,
+        name: name.trim(),
+        balance: 0,
+        rechargeBalance: 0,
+        totalRecharged: 0,
+        totalWithdrawn: 0,
+        currentVipLevel: 0,
+        spinsLeft: 0,
+        authUid: user.uid,
+        email: email,
+        inviteCode: inviteCode || '41',
+        createdAt: new Date().toISOString()
+      }, { merge: true });
+
+      setBalance(0);
+      setRechargeBalance(0);
+      setTotalRecharged(0);
+      setSpinsLeft(0);
+      setPhoneNumber(cleanPhone);
+      setIsLoggedIn(true);
+      showNotification('✅ Registration successful! Wallet balance: ₹0. Recharge to unlock Lucky Spin.');
+    } catch (err: any) {
+      console.warn('Firebase Auth register notice:', err?.code || err?.message);
+      showNotification(getAuthErrorMessage(err));
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.error('Firebase Auth signOut error:', err);
+    }
     setIsLoggedIn(false);
-    setInputOtp('');
-    setOtpSent(false);
     setPhoneNumber('');
-    showNotification('Logged out successfully.');
+    setPassword('');
+    setConfirmPassword('');
+    setSubPage('main');
+    };
+
+  // ⚡ Fast Collect All Daily Earnings: Collects profits from all active investments simultaneously
+  const handleCollectAllDaily = async () => {
+    const collectable = activeInvestments.filter(inv => inv.status === 'active' && inv.daysRemaining > 0);
+    if (collectable.length === 0) {
+      showNotification('No active earnings to collect right now.');
+      return;
+    }
+
+    let totalCollected = 0;
+    const updatedInvs = activeInvestments.map(inv => {
+      if (inv.status === 'active' && inv.daysRemaining > 0) {
+        const remaining = inv.daysRemaining - 1;
+        totalCollected += inv.daily;
+        return {
+          ...inv,
+          daysRemaining: remaining,
+          status: remaining <= 0 ? ('completed' as const) : ('active' as const),
+          lastCollectedDate: new Date().toLocaleString()
+        };
+      }
+      return inv;
+    });
+
+    const newBal = balance + totalCollected;
+    setBalance(newBal);
+    setActiveInvestments(updatedInvs);
+
+    // Update each investment in Firestore
+    for (const inv of collectable) {
+      try {
+        const remaining = inv.daysRemaining - 1;
+        const invDocRef = doc(db, 'users', phoneNumber, 'investments', inv.id);
+        await updateDoc(invDocRef, {
+          daysRemaining: remaining,
+          status: remaining <= 0 ? 'completed' : 'active',
+          lastCollectedDate: new Date().toLocaleString()
+        });
+      } catch (err) {
+        console.error('Error updating inv in cloud:', err);
+      }
+    }
+
+    const newTxData = {
+      type: 'profit' as const,
+      amount: totalCollected,
+      date: new Date().toLocaleString(),
+      status: 'success' as const,
+      refNo: '#FASTCOLLECT' + Math.floor(100000 + Math.random() * 900000),
+      bankName: `⚡ Fast Collect (${collectable.length} Plans)`
+    };
+
+    try {
+      const txRef = collection(db, 'users', phoneNumber, 'transactions');
+      const txDocRef = await addDoc(txRef, newTxData);
+      setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
+    } catch (e) {
+      console.error(e);
+    }
+
+    await syncUserToCloud(newBal, rechargeBalance, totalRecharged, totalWithdrawn, currentVipLevel, spinsLeft);
+    showNotification(`⚡ Fast Collected ₹${totalCollected.toLocaleString()} profit from ${collectable.length} active plans!`);
   };
 
   const handleBuyPlan = async (plan: Plan) => {
     if (balance < plan.price) {
-      showNotification('Insufficient balance! Please deposit via AirPay QR first.');
-      setActiveTab('deposit');
+      showNotification(`Insufficient balance! Please recharge ₹${plan.price.toLocaleString()} via QR code.`);
+      setRechargeAmount(plan.price.toString());
+      setSubPage('recharge');
       setShowPlanConfirmModal(null);
       return;
     }
 
-    const newBalance = balance - plan.price;
+    const newBal = balance - plan.price;
     const newVip = (plan.vipLevel && plan.vipLevel > currentVipLevel) ? plan.vipLevel : currentVipLevel;
+    const newSpins = spinsLeft + 1; // Unlocks daily spin
 
-    setBalance(newBalance);
+    setBalance(newBal);
     setCurrentVipLevel(newVip);
-    
-    if (plan.vipLevel && plan.vipLevel > currentVipLevel) {
-      showNotification(`Congratulations! VIP ${plan.vipLevel} Unlocked & Withdrawals Enabled!`);
-    }
+    setSpinsLeft(newSpins);
 
     const newInvData = {
       planId: plan.id,
@@ -371,39 +933,38 @@ export default function App() {
     const docRef = await addDoc(invRef, newInvData);
 
     setActiveInvestments([{ id: docRef.id, ...newInvData }, ...activeInvestments]);
-    
+
     const newTxData = {
       type: 'invest' as const,
       amount: plan.price,
       date: new Date().toLocaleString(),
       status: 'success' as const,
       refNo: '#INV' + Math.floor(100000 + Math.random() * 900000),
-      bankName: plan.vipLevel ? `VIP ${plan.vipLevel} Activation` : 'KitKat Investment'
+      bankName: plan.vipLevel ? `VIP ${plan.vipLevel} Activation` : 'KitKat Plan Purchase'
     };
 
     const txRef = collection(db, 'users', phoneNumber, 'transactions');
     const txDocRef = await addDoc(txRef, newTxData);
 
     setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
-    await syncUserToCloud(newBalance, totalRecharged, totalWithdrawn, newVip, checkedInToday);
+    await syncUserToCloud(newBal, rechargeBalance, totalRecharged, totalWithdrawn, newVip, newSpins);
 
     setShowPlanConfirmModal(null);
-    showNotification(`Successfully purchased ${plan.name}!`);
+    showNotification(`Successfully purchased ${plan.name}! Daily spin unlocked 🎡`);
   };
 
   const handleCollectDaily = async (inv: ActiveInvestment) => {
     if (inv.daysRemaining <= 0 || inv.status === 'completed') {
-      showNotification('This investment plan has already ended.');
+      showNotification('This investment has already ended.');
       return;
     }
 
-    const newBalance = balance + inv.daily;
+    const newBal = balance + inv.daily;
     const updatedDays = inv.daysRemaining - 1;
     const isCompleted = updatedDays <= 0;
     const newStatus = isCompleted ? 'completed' : 'active';
 
-    setBalance(newBalance);
-
+    setBalance(newBal);
     setActiveInvestments(activeInvestments.map(item => {
       if (item.id === inv.id) {
         return {
@@ -416,7 +977,6 @@ export default function App() {
       return item;
     }));
 
-    // Update in Firestore
     const invDocRef = doc(db, 'users', phoneNumber, 'investments', inv.id);
     await updateDoc(invDocRef, {
       daysRemaining: updatedDays,
@@ -437,73 +997,255 @@ export default function App() {
     const txDocRef = await addDoc(txRef, newTxData);
 
     setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
-    await syncUserToCloud(newBalance, totalRecharged, totalWithdrawn, currentVipLevel, checkedInToday);
+    await syncUserToCloud(newBal, rechargeBalance, totalRecharged, totalWithdrawn, currentVipLevel, spinsLeft);
 
     showNotification(`Successfully collected ₹${inv.daily.toLocaleString()} daily profit!`);
   };
 
-  // Deposit Verification Handler (Cloud Firestore)
-  const handleAirPayDepositSubmit = async (e: React.FormEvent) => {
+  // Amount-to-QR mappings per user instructions:
+  // ₹720 recharge -> /assets/aistudio/IMG_5207_4864d11d.jpeg
+  // ₹285 recharge -> /assets/aistudio/IMG_5208_b9abed99.jpeg
+  // ₹520 recharge -> /assets/aistudio/IMG_5209_2ff707da.jpeg
+  // ₹4000 (4K High Recharge) -> /assets/aistudio/kitkat_user_qr.png (User's Official QR)
+  const getAmountSpecificQr = (amount: number, fallbackDynamic?: string): string => {
+    const rounded = Math.round(amount);
+    if (rounded === 720) return '/assets/aistudio/IMG_5207_4864d11d.jpeg';
+    if (rounded === 285) return '/assets/aistudio/IMG_5208_b9abed99.jpeg';
+    if (rounded === 520) return '/assets/aistudio/IMG_5209_2ff707da.jpeg';
+    if (rounded === 4000 || rounded >= 4000) return '/assets/aistudio/kitkat_user_qr.png'; // High recharge 4k use my qr
+    return fallbackDynamic || '/assets/aistudio/kitkat_user_qr.png';
+  };
+
+  const handleRechargeContinue = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const amt = parseFloat(rechargeAmount);
+    if (!amt || amt < 250) {
+      showNotification('Minimum recharge amount is ₹250.');
+      return;
+    }
+    setIsRechargeLoading(true);
+    try {
+      const resp = await fetch('/api/payment/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: amt, phoneNumber, channel: paymentChannel })
+      });
+      let data: any = null;
+      if (resp.ok) {
+        try {
+          data = await resp.json();
+        } catch {
+          data = null;
+        }
+      }
+      const orderId = (data && data.order && data.order.orderId) ? data.order.orderId : `ORD${Date.now()}`;
+      const remark = (data && data.order && data.order.remark) ? data.order.remark : ('T01' + Math.random().toString(36).substring(2, 8).toLowerCase());
+      const upiUrl = (data && data.order && data.order.upiUrl) ? data.order.upiUrl : `upi://pay?pa=9352351017@superyes&pn=KitKatOfficial&am=${amt.toFixed(2)}&cu=INR&tr=${orderId}&tn=${remark}`;
+
+      // Generate real Dynamic QR Code Data URL
+      let dynamicQr = data?.order?.qrDataUrl;
+      if (!dynamicQr) {
+        try {
+          dynamicQr = await QRCode.toDataURL(upiUrl, {
+            errorCorrectionLevel: 'H',
+            margin: 2,
+            scale: 8,
+            color: { dark: '#1e0506', light: '#ffffff' }
+          });
+        } catch {
+          dynamicQr = `/api/payment/dynamic-qr?amount=${amt}&remark=${remark}&upi=${encodeURIComponent(upiUrl)}`;
+        }
+      }
+
+      // Pick exact amount QR per user requirements (720, 285, 520, or 4K user QR)
+      const selectedQr = (data && data.order && data.order.qrImageUrl)
+        ? data.order.qrImageUrl
+        : getAmountSpecificQr(amt, dynamicQr);
+
+      setDepositOrderId(orderId);
+      setDepositRemark(remark);
+      setDepositUpiUrl(upiUrl);
+      setDepositQrUrl(selectedQr);
+      setDepositSecondsLeft(269); // Exactly 00:04:29 running countdown timer
+      setDepositPaymentStatus('idle');
+      setVerificationMessage(null);
+      setUtrNumber('');
+    } catch (err) {
+      console.warn('Payment order creation network note:', err);
+      const fallbackRemark = 'T01' + Math.random().toString(36).substring(2, 8).toLowerCase();
+      const fallbackId = `ORD${Date.now()}`;
+      const upi = `upi://pay?pa=9352351017@superyes&pn=KitKatOfficial&am=${amt.toFixed(2)}&cu=INR&tr=${fallbackId}&tn=${fallbackRemark}`;
+
+      setDepositOrderId(fallbackId);
+      setDepositRemark(fallbackRemark);
+      setDepositUpiUrl(upi);
+      setDepositQrUrl(getAmountSpecificQr(amt));
+      setDepositSecondsLeft(269);
+      setDepositPaymentStatus('idle');
+      setVerificationMessage(null);
+      setUtrNumber('');
+    } finally {
+      setIsRechargeLoading(false);
+      setSubPage('deposit-gateway');
+    }
+  };
+
+  // Reload Scanner with fresh QR code and session
+  const handleReloadScanner = async () => {
+    setIsReloadingScanner(true);
+    try {
+      const amt = parseFloat(rechargeAmount) || 720;
+      const resp = await fetch('/api/payment/reload-scanner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: amt, phoneNumber, channel: paymentChannel })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && data.order) {
+          setDepositOrderId(data.order.orderId);
+          setDepositRemark(data.order.remark);
+          setDepositUpiUrl(data.order.upiUrl);
+          const selectedQr = data.order.qrImageUrl || getAmountSpecificQr(amt, data.order.qrDataUrl);
+          setDepositQrUrl(selectedQr);
+        }
+      }
+      setDepositSecondsLeft(269); // Reset countdown timer to 04:29
+      setDepositPaymentStatus('idle');
+      setVerificationMessage(null);
+      showNotification('🔄 Scanner reloaded with fresh payment session!');
+    } catch (err) {
+      setDepositSecondsLeft(269);
+      setVerificationMessage(null);
+      showNotification('🔄 Scanner reloaded!');
+    } finally {
+      setTimeout(() => setIsReloadingScanner(false), 500);
+    }
+  };
+
+  const handleDepositGatewayVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(rechargeAmount);
-    if (!amt || amt <= 0) {
-      showNotification('Please select or enter a valid deposit amount.');
+    const rawUtr = utrNumber.trim();
+    const cleanUtr = rawUtr.replace(/[^0-9]/g, '');
+
+    // 1. Strict 12-digit numeric check (NPCI UPI standard format)
+    if (!cleanUtr || cleanUtr.length !== 12 || rawUtr.length !== 12 || rawUtr !== cleanUtr) {
+      setVerificationMessage('❌ Payment not received: Invalid UTR! The UPI Reference Number must be exactly 12 numeric digits (e.g. 438291928374). Wallet not credited.');
+      showNotification('❌ Invalid UTR: Exactly 12 numeric digits required!');
       return;
     }
 
-    if (!utrNumber || utrNumber.trim().length < 8) {
-      setVerificationMessage('❌ REJECTED: Please take a screenshot of payment and fill the correct UTR number. No money added without valid UTR.');
-      showNotification('❌ Deposit Failed: Valid UTR number is required!');
+    // 2. Reject fake repetitive numbers (e.g. 000000000000, 111111111111)
+    if (/^(\d)\1{11}$/.test(cleanUtr)) {
+      setVerificationMessage('❌ Payment not received: Fake or dummy UTR detected. Wallet not credited.');
+      showNotification('❌ Fake UTR rejected!');
+      return;
+    }
+
+    // 3. Reject sequential dummy patterns (e.g. 123456789012, 012345678901)
+    const sequentialPatterns = ['123456789012', '012345678901', '987654321098', '000012345678', '112233445566'];
+    if (sequentialPatterns.includes(cleanUtr)) {
+      setVerificationMessage('❌ Payment not received: Sequential dummy numbers are rejected.');
+      showNotification('❌ Fake UTR rejected!');
+      return;
+    }
+
+    // 4. Entropy check: Real bank UTR has varied digits
+    if (new Set(cleanUtr.split('')).size <= 2) {
+      setVerificationMessage('❌ Payment not received: Suspicious or invalid reference number.');
+      showNotification('❌ Invalid UTR!');
+      return;
+    }
+
+    if (depositSecondsLeft <= 0) {
+      setVerificationMessage('⚠️ Deposit session expired. Please return and generate a fresh payment session.');
+      showNotification('Session expired! Please generate a new order.');
       return;
     }
 
     setIsVerifying(true);
-    setVerificationMessage('Verifying UTR screenshot & payment reference with AirPay cloud gateway...');
+    setVerificationMessage('⚡ Verifying 12-digit UTR with banking payment gateway...');
 
-    setTimeout(async () => {
+    try {
+      const resp = await fetch('/api/payment/verify-utr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: depositOrderId,
+          utrNumber: cleanUtr,
+          amount: amt,
+          phoneNumber
+        })
+      });
+
+      let data: any = null;
+      if (resp) {
+        try {
+          data = await resp.json();
+        } catch {
+          data = null;
+        }
+      }
       setIsVerifying(false);
 
-      if (utrNumber.includes('000') || utrNumber.length < 10) {
-        setVerificationMessage('❌ REJECTED: UTR verification failed in cloud database. No money added.');
-        showNotification('❌ Verification Failed: Invalid UTR reference!');
+      if (!data || !data.success || !data.verified) {
+        setVerificationMessage(data?.message || '❌ Payment NOT received: Invalid or duplicate UTR! Wallet not credited.');
+        showNotification(data?.message || 'Payment not received: Invalid UTR');
         return;
       }
 
-      // Success: Payment verified and added to cloud database wallet
-      const newBalance = balance + amt;
-      const newRecharged = totalRecharged + amt;
+      // Auto-Verification Succeeded! Instant Credit (No Idle Admin Review)
+      if (depositPaymentStatus === 'verified') {
+        setVerificationMessage('⚠️ This transaction has already been credited.');
+        showNotification('Transaction already credited.');
+        return;
+      }
 
-      setBalance(newBalance);
-      setTotalRecharged(newRecharged);
-      setVerificationMessage('✅ SUCCESS: UTR verified in cloud! Money added to wallet.');
+      const creditedAmount = data.amount || amt;
+      const newBal = balance + creditedAmount;
+      const newRechBal = rechargeBalance + creditedAmount;
+      const newTotRech = totalRecharged + creditedAmount;
+      const newSpins = spinsLeft + 1; // Unlock 1 Lucky Spin on recharge per requirement
 
-      const refNum = '#AP' + utrNumber.trim().toUpperCase();
+      setBalance(newBal);
+      setRechargeBalance(newRechBal);
+      setTotalRecharged(newTotRech);
+      setSpinsLeft(newSpins);
+      setDepositPaymentStatus('verified');
+      setVerificationMessage(`✅ PAYMENT AUTO-VERIFIED & CREDITED: ₹${creditedAmount.toLocaleString()} added to your wallet! 🎯 1 Lucky Spin Unlocked!`);
+
       const newTxData = {
         type: 'recharge' as const,
-        amount: amt,
+        amount: creditedAmount,
         date: new Date().toLocaleString(),
         status: 'success' as const,
-        refNo: refNum,
-        bankName: 'AIRPAY Cloud UTR Verified'
+        refNo: '#RC' + (data.utr || cleanUtr),
+        bankName: 'UPI Auto-Gateway Verified'
       };
 
-      const txRef = collection(db, 'users', phoneNumber, 'transactions');
-      const txDocRef = await addDoc(txRef, newTxData);
+      try {
+        const txRef = collection(db, 'users', phoneNumber, 'transactions');
+        const txDocRef = await addDoc(txRef, newTxData);
+        setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
+      } catch (txErr) {
+        setTransactions([{ id: 'tx_' + Date.now(), ...newTxData }, ...transactions]);
+      }
 
-      setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
-      await syncUserToCloud(newBalance, newRecharged, totalWithdrawn, currentVipLevel, checkedInToday);
+      await syncUserToCloud(newBal, newRechBal, newTotRech, totalWithdrawn, currentVipLevel, newSpins);
 
-      setUtrNumber('');
-      showNotification(`✅ Deposit of ₹${amt.toLocaleString()} successfully added to cloud wallet!`);
+      showNotification(`🎉 Recharge of ₹${creditedAmount.toLocaleString()} auto-verified! 1 Lucky Spin Unlocked! 🎯`);
+      
+      // Auto-redirect to home after brief celebration
       setTimeout(() => {
-        setVerificationMessage(null);
+        setSubPage('main');
         setActiveTab('home');
-      }, 1500);
-    }, 2000);
-  };
-
-  const handleOpenWithdrawTab = () => {
-    setActiveTab('withdraw');
+      }, 2000);
+    } catch (err) {
+      setIsVerifying(false);
+      setVerificationMessage('❌ Network error during auto-verification. Please retry.');
+      showNotification('Verification error. Please retry.');
+    }
   };
 
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
@@ -523,12 +1265,23 @@ export default function App() {
       return;
     }
 
-    const netReceive = amt * 0.90; // 10% fee
-    const newBalance = balance - amt;
-    const newWithdrawn = totalWithdrawn + amt;
+    if (withdrawMethod === 'bank' && (!isBankLinked || !accountNumber.trim())) {
+      setShowAddBankForm(true);
+      showNotification('Please add your blank bank account details first.');
+      return;
+    }
 
-    setBalance(newBalance);
-    setTotalWithdrawn(newWithdrawn);
+    if (withdrawMethod === 'upi' && !upiId.trim()) {
+      showNotification('Please enter a valid UPI ID (e.g. 9876543210@paytm).');
+      return;
+    }
+
+    const netReceive = amt * 0.90;
+    const newBal = balance - amt;
+    const newTotWith = totalWithdrawn + amt;
+
+    setBalance(newBal);
+    setTotalWithdrawn(newTotWith);
 
     const refNumber = '#WD' + Math.floor(10000000 + Math.random() * 90000000);
     const newTxData = {
@@ -537,552 +1290,1387 @@ export default function App() {
       date: new Date().toLocaleString(),
       status: 'success' as const,
       refNo: refNumber,
-      bankName: ifscCode
+      bankName: withdrawMethod === 'bank' ? `${bankName || 'Bank'}: ••••${accountNumber.slice(-4)} (${ifscCode})` : `UPI: ${upiId}`
     };
 
     const txRef = collection(db, 'users', phoneNumber, 'transactions');
     const txDocRef = await addDoc(txRef, newTxData);
 
     setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
-    await syncUserToCloud(newBalance, totalRecharged, newWithdrawn, currentVipLevel, checkedInToday);
+    await syncUserToCloud(newBal, rechargeBalance, totalRecharged, newTotWith, currentVipLevel, spinsLeft);
 
     setWithdrawAmount('');
     showNotification(`Withdrawal of ₹${amt.toLocaleString()} (Receive: ₹${netReceive.toFixed(2)}) processed successfully!`);
+    setSubPage('main');
     setActiveTab('home');
-  };
-
-  const handleDailyCheckIn = async () => {
-    if (checkedInToday) {
-      showNotification('You have already checked in today!');
-      return;
-    }
-    const newBalance = balance + 50;
-    setCheckedInToday(true);
-    setBalance(newBalance);
-
-    const newTxData = {
-      type: 'bonus' as const,
-      amount: 50,
-      date: new Date().toLocaleString(),
-      status: 'success' as const,
-      refNo: '#BONUS' + Math.floor(100000 + Math.random() * 900000),
-      bankName: 'Daily Check-in Bonus'
-    };
-
-    const txRef = collection(db, 'users', phoneNumber, 'transactions');
-    const txDocRef = await addDoc(txRef, newTxData);
-
-    setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
-    await syncUserToCloud(newBalance, totalRecharged, totalWithdrawn, currentVipLevel, true);
-
-    showNotification('Checked in successfully! ₹50 added to your cloud wallet.');
-  };
-
-  const copyReferralLink = () => {
-    navigator.clipboard.writeText('https://kitkat-airpay.app/register?ref=736762');
-    setCopiedLink(true);
-    showNotification('Referral link copied to clipboard!');
-    setTimeout(() => setCopiedLink(false), 3000);
   };
 
   const parsedWithdrawAmt = parseFloat(withdrawAmount) || 0;
   const feeAmount = parsedWithdrawAmt * 0.10;
   const youReceiveAmt = Math.max(0, parsedWithdrawAmt - feeAmount);
 
-  // If not logged in, render real SMS OTP Login Screen
+  // Initializing Firebase Auth session check
+  if (isAuthInitializing) {
+    return (
+      <div className="min-h-screen bg-[#e50914] flex flex-col items-center justify-center text-white select-none">
+        <div className="w-20 h-20 rounded-full bg-white p-2 shadow-2xl animate-pulse mb-3 border-2 border-white/50">
+          <img src="/assets/aistudio/kitkat_official_round_badge.png" alt="KitKat" className="w-full h-full object-cover rounded-full" />
+        </div>
+        <Loader2 className="w-6 h-6 animate-spin text-white mb-2" />
+        <p className="text-xs font-bold tracking-wide">Connecting account...</p>
+      </div>
+    );
+  }
+
+  // NOT LOGGED IN SCREEN (Login / Register)
   if (!isLoggedIn) {
     return (
-      <div className="min-h-screen bg-neutral-950 text-neutral-100 flex items-center justify-center p-4 select-none">
-        <div className="w-full max-w-md bg-[#fdf2f2] text-neutral-900 rounded-3xl p-6 shadow-2xl border border-red-200">
-          
-          {/* Success Toast */}
-          {showSuccessToast && (
-            <div className="mb-4 bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-xl flex items-center space-x-3">
-              <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
-              <p className="text-xs font-medium">{showSuccessToast}</p>
-            </div>
-          )}
+      <div className="w-full min-h-screen bg-[#e50914] flex flex-col items-center justify-start p-0 select-none pb-12">
+        {/* Success Toast */}
+        {showSuccessToast && (
+          <div className="fixed top-4 left-4 right-4 max-w-md mx-auto z-50 bg-neutral-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+            <p className="text-xs font-bold">{showSuccessToast}</p>
+          </div>
+        )}
 
-          <div className="text-center mb-6">
-            <div className="w-16 h-16 bg-red-600 text-white rounded-2xl flex items-center justify-center text-3xl font-black mx-auto mb-3 shadow-lg">
-              🍫
-            </div>
-            <h1 className="text-2xl font-black text-neutral-900">KitKat AirPay Cloud</h1>
-            <p className="text-xs text-neutral-600 mt-1">Real Cloud Database Storage (Firestore) • Starting Balance ₹0.00</p>
+        <div className="w-full max-w-md flex flex-col justify-start relative">
+          
+          {/* Top Factory Header Banner (Same to same from IMG_5028) */}
+          <div className="relative w-full h-[220px] sm:h-[240px] overflow-hidden">
+            <img 
+              src="/assets/aistudio/kitkat_factory_header.png" 
+              alt="KitKat Chocolate Factory" 
+              className="w-full h-full object-cover"
+            />
           </div>
 
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">Mobile Number (+91)</label>
-              <div className="relative flex items-center">
-                <Phone className="absolute left-3 w-4 h-4 text-neutral-400" />
-                <input
-                  type="tel"
-                  maxLength={10}
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  placeholder="Enter 10-digit number"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-red-500 font-bold text-neutral-900 text-sm bg-white"
-                  required
+          {/* White Floating Auth Card matching IMG_5028 and IMG_4777 */}
+          <div className="bg-white rounded-[38px] px-6 pb-8 pt-0 shadow-2xl mx-4 -mt-10 sm:-mt-12 relative z-10 border border-white">
+            
+            {/* Center Circular Dual-Ring KitKat 3D Badge */}
+            <div className="flex justify-center -translate-y-1/2">
+              <div className="w-[100px] h-[100px] rounded-full p-1 bg-white shadow-2xl flex items-center justify-center">
+                <img 
+                  src="/assets/aistudio/kitkat_official_round_badge.png" 
+                  alt="Nestle KitKat Logo" 
+                  className="w-full h-full object-cover rounded-full" 
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">Password</label>
-              <div className="relative flex items-center">
-                <Lock className="absolute left-3 w-4 h-4 text-neutral-400" />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-red-500 font-bold text-neutral-900 text-sm bg-white"
-                  required
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">SMS OTP Verification Code</label>
-              <div className="flex space-x-2">
-                <div className="relative flex-1 flex items-center">
-                  <Key className="absolute left-3 w-4 h-4 text-neutral-400" />
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={inputOtp}
-                    onChange={(e) => setInputOtp(e.target.value)}
-                    placeholder="Enter 6-digit OTP"
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-red-500 font-bold text-neutral-900 text-sm bg-white"
-                    required
-                  />
-                </div>
+            {/* Content Container */}
+            <div className="-mt-8">
+              {/* Mode Tabs (Login vs Register) */}
+              <div className="flex justify-center items-center space-x-12 mb-6">
                 <button
                   type="button"
-                  onClick={handleSendSmsOtp}
-                  className="bg-red-600 hover:bg-red-700 text-white px-4 py-3 rounded-xl text-xs font-bold shadow flex-shrink-0 transition flex items-center space-x-1"
+                  onClick={() => setAuthMode('login')}
+                  className="flex flex-col items-center group transition"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{otpSent ? 'Resend' : 'Send OTP'}</span>
+                  <span className={`text-xl font-black transition ${
+                    authMode === 'login' ? 'text-[#e50914]' : 'text-neutral-400 group-hover:text-neutral-600'
+                  }`}>
+                    Login
+                  </span>
+                  <div className={`mt-1.5 h-1.5 rounded-full transition-all duration-200 flex items-center justify-end ${
+                    authMode === 'login' 
+                      ? 'w-24 bg-[#e50914] shadow-sm' 
+                      : 'w-20 bg-red-100/70'
+                  }`}>
+                    {authMode === 'login' && (
+                      <div className="w-2.5 h-2.5 rounded-full bg-[#e50914] ring-2 ring-white translate-x-1"></div>
+                    )}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('register')}
+                  className="flex flex-col items-center group transition"
+                >
+                  <span className={`text-xl font-black transition ${
+                    authMode === 'register' ? 'text-[#e50914]' : 'text-neutral-400 group-hover:text-neutral-600'
+                  }`}>
+                    Register
+                  </span>
+                  <div className={`mt-1.5 h-1.5 rounded-full transition-all duration-200 flex items-center justify-end ${
+                    authMode === 'register' 
+                      ? 'w-24 bg-[#e50914] shadow-sm' 
+                      : 'w-20 bg-red-100/70'
+                  }`}>
+                    {authMode === 'register' && (
+                      <div className="w-2.5 h-2.5 rounded-full bg-[#e50914] ring-2 ring-white translate-x-1"></div>
+                    )}
+                  </div>
                 </button>
               </div>
-              {generatedOtp && (
-                <p className="text-[11px] text-emerald-700 font-bold mt-1.5 bg-emerald-50 p-2 rounded-lg border border-emerald-200">
-                  📲 Simulated SMS received: <span className="font-mono text-base font-black">{generatedOtp}</span>
-                </p>
+
+              {authMode === 'login' ? (
+                /* ========================================================= */
+                /* LOGIN FORM (Matches IMG_5028_883f171e.png Same-to-Same)   */
+                /* ========================================================= */
+                <form onSubmit={handleLoginSubmit} className="space-y-4">
+                  {/* Phone Input Pill */}
+                  <div className="relative flex items-center bg-white border border-red-200/90 rounded-full p-1.5 shadow-sm focus-within:border-[#e50914] focus-within:ring-2 focus-within:ring-red-100 transition">
+                    <div className="w-11 h-11 rounded-full bg-[#fde8e8] flex items-center justify-center text-[#e50914] flex-shrink-0">
+                      <Phone className="w-5 h-5 fill-[#e50914] text-[#e50914]" />
+                    </div>
+                    <div className="flex items-center space-x-1.5 pl-3 pr-2 flex-shrink-0">
+                      <span className="text-[#e50914] font-black text-base">+91</span>
+                      <span className="text-neutral-300 font-light text-base">|</span>
+                    </div>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      value={phoneNumber}
+                      onChange={(e) => setPhoneNumber(e.target.value)}
+                      placeholder="Enter Phone Number"
+                      className="w-full pr-4 py-2 font-semibold text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none bg-transparent"
+                      required
+                    />
+                  </div>
+
+                  {/* Password Input Pill */}
+                  <div className="relative flex items-center bg-white border border-red-200/90 rounded-full p-1.5 shadow-sm focus-within:border-[#e50914] focus-within:ring-2 focus-within:ring-red-100 transition">
+                    <div className="w-11 h-11 rounded-full bg-[#fde8e8] flex items-center justify-center text-[#e50914] flex-shrink-0">
+                      <Lock className="w-5 h-5 fill-[#e50914] text-[#e50914]" />
+                    </div>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full pl-3 pr-12 py-2 font-semibold text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none bg-transparent"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3.5 text-red-400 hover:text-[#e50914] transition p-1"
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+
+                  {/* Large Gradient Button ("Login Now" with White Circle Arrow) */}
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      disabled={isAuthLoading}
+                      className="w-full rounded-full py-4 px-5 bg-gradient-to-r from-[#d91424] via-[#e50914] to-[#c80815] hover:opacity-95 text-white font-black text-lg tracking-wide shadow-[0_12px_24px_-6px_rgba(229,9,20,0.5)] flex items-center justify-center relative active:scale-98 transition disabled:opacity-80"
+                    >
+                      {isAuthLoading ? (
+                        <div className="flex items-center space-x-2">
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span>Logging in...</span>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-black text-lg tracking-wide">Login Now</span>
+                          <div className="absolute right-2.5 w-11 h-11 rounded-full bg-white text-[#e50914] shadow-md flex items-center justify-center transition group-hover:translate-x-0.5">
+                            <ArrowRight className="w-5 h-5 text-[#e50914] stroke-[3]" />
+                          </div>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Footer Link matching IMG_5028: ■■ Don't have an account? Register ■■ */}
+                  <div className="text-center pt-2">
+                    <button 
+                      type="button" 
+                      onClick={() => setAuthMode('register')} 
+                      className="inline-flex items-center space-x-2 text-xs font-bold text-neutral-800"
+                    >
+                      <span className="text-[#e50914] tracking-tighter text-[11px] font-black">■■</span>
+                      <span>Don't have an account? <span className="text-[#e50914] font-black hover:underline">Register</span></span>
+                      <span className="text-[#e50914] tracking-tighter text-[11px] font-black">■■</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                /* ========================================================= */
+                /* REGISTER FORM (Matches IMG_4777_d63ea348.png Same-to-Same) */
+                /* ========================================================= */
+                <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+                  {/* Enter Your Name */}
+                  <div className="relative flex items-center bg-white border border-red-200/90 rounded-full p-1.5 shadow-sm focus-within:border-[#e50914] focus-within:ring-2 focus-within:ring-red-100 transition">
+                    <div className="w-11 h-11 rounded-full bg-[#fde8e8] flex items-center justify-center text-[#e50914] flex-shrink-0">
+                      <User className="w-5 h-5 fill-[#e50914] text-[#e50914]" />
+                    </div>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Enter Your Name"
+                      className="w-full pl-3 pr-4 py-2 font-semibold text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none bg-transparent"
+                      required
+                    />
+                  </div>
+
+                  {/* Phone Number */}
+                  <div className="relative flex items-center bg-white border border-red-200/90 rounded-full p-1.5 shadow-sm focus-within:border-[#e50914] focus-within:ring-2 focus-within:ring-red-100 transition">
+                    <div className="w-11 h-11 rounded-full bg-[#fde8e8] flex items-center justify-center text-[#e50914] flex-shrink-0">
+                      <Phone className="w-5 h-5 fill-[#e50914] text-[#e50914]" />
+                    </div>
+                    <div className="flex items-center space-x-1.5 pl-3 pr-2 flex-shrink-0">
+                      <span className="text-[#e50914] font-black text-base">+91</span>
+                      <span className="text-neutral-300 font-light text-base">|</span>
+                    </div>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      value={phoneNumber}
+                      onChange={(e) => setPhoneNumber(e.target.value)}
+                      placeholder="Enter Phone Number"
+                      className="w-full pr-4 py-2 font-semibold text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none bg-transparent"
+                      required
+                    />
+                  </div>
+
+                  {/* Create New Password */}
+                  <div className="relative flex items-center bg-white border border-red-200/90 rounded-full p-1.5 shadow-sm focus-within:border-[#e50914] focus-within:ring-2 focus-within:ring-red-100 transition">
+                    <div className="w-11 h-11 rounded-full bg-[#fde8e8] flex items-center justify-center text-[#e50914] flex-shrink-0">
+                      <Lock className="w-5 h-5 fill-[#e50914] text-[#e50914]" />
+                    </div>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Create New Password"
+                      className="w-full pl-3 pr-12 py-2 font-semibold text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none bg-transparent"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3.5 text-red-400 hover:text-[#e50914] transition p-1"
+                    >
+                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+
+                  {/* Confirm New Password */}
+                  <div className="relative flex items-center bg-white border border-red-200/90 rounded-full p-1.5 shadow-sm focus-within:border-[#e50914] focus-within:ring-2 focus-within:ring-red-100 transition">
+                    <div className="w-11 h-11 rounded-full bg-[#fde8e8] flex items-center justify-center text-[#e50914] flex-shrink-0">
+                      <Lock className="w-5 h-5 fill-[#e50914] text-[#e50914]" />
+                    </div>
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Confirm New Password"
+                      className="w-full pl-3 pr-12 py-2 font-semibold text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none bg-transparent"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3.5 text-red-400 hover:text-[#e50914] transition p-1"
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+
+                  {/* Invite Code (Default 41) with Clear Button */}
+                  <div className="relative flex items-center bg-white border border-red-200/90 rounded-full p-1.5 shadow-sm focus-within:border-[#e50914] focus-within:ring-2 focus-within:ring-red-100 transition">
+                    <div className="w-11 h-11 rounded-full bg-[#fde8e8] flex items-center justify-center text-[#e50914] flex-shrink-0">
+                      <User className="w-5 h-5 fill-[#e50914] text-[#e50914]" />
+                    </div>
+                    <input
+                      type="text"
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value)}
+                      placeholder="Invite Code"
+                      className="w-full pl-3 pr-10 py-2 font-bold text-sm text-neutral-800 placeholder:text-neutral-400 focus:outline-none bg-transparent"
+                    />
+                    {inviteCode && (
+                      <button
+                        type="button"
+                        onClick={() => setInviteCode('')}
+                        className="absolute right-3.5 w-6 h-6 rounded-full bg-neutral-200 text-neutral-500 hover:bg-neutral-300 flex items-center justify-center text-xs"
+                        title="Clear invite code"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Terms & Conditions Checkbox (Matches IMG_4777) */}
+                  <label className="flex items-center space-x-2 cursor-pointer pt-1 select-none">
+                    <input
+                      type="checkbox"
+                      checked={agreeTerms}
+                      onChange={(e) => setAgreeTerms(e.target.checked)}
+                      className="sr-only"
+                    />
+                    <div className={`w-5 h-5 rounded-md flex items-center justify-center transition ${
+                      agreeTerms ? 'bg-[#e50914] text-white shadow-sm' : 'border border-neutral-300 bg-white'
+                    }`}>
+                      {agreeTerms && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                    </div>
+                    <span className="text-xs font-bold text-neutral-700">
+                      I have read <button type="button" onClick={() => showNotification('Terms & Conditions: Official KitKat Daily Income Platform Rules')} className="text-[#e50914] underline font-black">Terms & Conditions</button>
+                    </span>
+                  </label>
+
+                  {/* Large Gradient Button ("Register Now" with White Circle Arrow) */}
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      disabled={isAuthLoading}
+                      className="w-full rounded-full py-4 px-5 bg-gradient-to-r from-[#d91424] via-[#e50914] to-[#c80815] hover:opacity-95 text-white font-black text-lg tracking-wide shadow-[0_12px_24px_-6px_rgba(229,9,20,0.5)] flex items-center justify-center relative active:scale-98 transition disabled:opacity-80"
+                    >
+                      {isAuthLoading ? (
+                        <div className="flex items-center space-x-2">
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span>Registering...</span>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-black text-lg tracking-wide">Register Now</span>
+                          <div className="absolute right-2.5 w-11 h-11 rounded-full bg-white text-[#e50914] shadow-md flex items-center justify-center transition group-hover:translate-x-0.5">
+                            <ArrowRight className="w-5 h-5 text-[#e50914] stroke-[3]" />
+                          </div>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Footer Link matching IMG_4777: ■■ Already have an account? Login ■■ */}
+                  <div className="text-center pt-2">
+                    <button 
+                      type="button" 
+                      onClick={() => setAuthMode('login')} 
+                      className="inline-flex items-center space-x-2 text-xs font-bold text-neutral-800"
+                    >
+                      <span className="text-[#e50914] tracking-tighter text-[11px] font-black">■■</span>
+                      <span>Already have an account? <span className="text-[#e50914] font-black hover:underline">Login</span></span>
+                      <span className="text-[#e50914] tracking-tighter text-[11px] font-black">■■</span>
+                    </button>
+                  </div>
+                </form>
               )}
             </div>
-
-            <button
-              type="submit"
-              className="w-full bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white py-3.5 rounded-xl font-black shadow-lg transition active:scale-98 text-sm mt-2"
-            >
-              Verify OTP & Login (Cloud Storage)
-            </button>
-          </form>
-
-          <div className="mt-6 text-center text-xs text-neutral-500">
-            <span>Data synced securely to Firebase Cloud Firestore.</span>
           </div>
-
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-neutral-900 text-neutral-100 flex justify-center pb-24 select-none">
-      {/* Mobile App Container (Optimized for all devices) */}
-      <div className="w-full max-w-md bg-[#fdf2f2] text-neutral-900 min-h-screen shadow-2xl flex flex-col relative overflow-hidden">
+    <div className="w-full min-h-screen bg-[#fff5f5] text-neutral-900 flex flex-col relative overflow-x-hidden">
+      <div className="w-full flex-1 flex flex-col relative">
         
         {/* Success Toast */}
         {showSuccessToast && (
-          <div className="absolute top-4 left-4 right-4 z-50 bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-xl flex items-center space-x-3 animate-bounce">
-            <CheckCircle2 className="w-6 h-6 flex-shrink-0" />
-            <p className="text-sm font-medium">{showSuccessToast}</p>
+          <div className="absolute top-4 left-4 right-4 z-50 bg-neutral-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-3 animate-bounce">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+            <p className="text-xs font-bold">{showSuccessToast}</p>
           </div>
         )}
 
-        {/* Top Header / Account Banner */}
-        <div className="bg-gradient-to-r from-red-600 via-red-500 to-rose-600 text-white pt-5 pb-6 px-4 rounded-b-3xl shadow-lg">
-          <div className="flex justify-between items-center mb-4">
-            <div className="flex items-center space-x-2">
-              <div className="w-9 h-9 rounded-full bg-white text-red-600 flex items-center justify-center font-bold text-lg shadow">
-                🍫
-              </div>
-              <div>
-                <h1 className="font-extrabold text-lg leading-tight tracking-wide">KitKat Cloud Wallet</h1>
-                <p className="text-xs text-red-100 opacity-95 font-bold">+91 {phoneNumber} (VIP {currentVipLevel})</p>
-              </div>
-            </div>
-            <button 
-              onClick={() => setShowRecordsModal(true)}
-              className="bg-white/20 hover:bg-white/30 text-white px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md flex items-center space-x-1 border border-white/30 shadow"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Records</span>
-            </button>
-          </div>
-
-          {/* Balance Card */}
-          <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20 shadow-inner">
-            <div className="flex justify-between items-center mb-1">
-              <span className="text-xs text-red-100 uppercase tracking-wider font-medium flex items-center space-x-1">
-                <CloudCheck className="w-3.5 h-3.5 text-emerald-300" />
-                <span>Cloud Firestore Balance</span>
-              </span>
-              <span className={`text-xs px-2 py-0.5 rounded-full font-bold flex items-center shadow ${currentVipLevel > 0 ? 'bg-amber-400 text-neutral-900' : 'bg-red-700 text-white'}`}>
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping mr-1"></span>
-                {currentVipLevel > 0 ? `VIP ${currentVipLevel} Unlocked ✓` : 'VIP Required for Withdraw 🔒'}
-              </span>
-            </div>
-            <div className="text-3xl font-black tracking-tight mb-3">
-              {isLoadingCloud ? (
-                <span className="text-lg text-white/70 animate-pulse">Loading Cloud Data...</span>
-              ) : (
-                `₹ ${balance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/15">
-              <button
-                onClick={() => setActiveTab('deposit')}
-                className="bg-white text-red-600 hover:bg-red-50 py-2.5 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-md transition transform active:scale-95"
+        {/* WELCOME POPUP MODAL (Matches IMG_5056_64e44042.png Same-to-Same) */}
+        {showWelcomeModal && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 select-none">
+            <div className="relative w-full max-w-sm">
+              {/* Floating Pale-Pink Close Button (x) in Top-Right Corner */}
+              <button 
+                type="button"
+                onClick={() => setShowWelcomeModal(false)}
+                className="absolute -top-3 -right-2 z-20 w-9 h-9 rounded-full bg-[#fde8e8] text-neutral-600 border border-red-100 flex items-center justify-center shadow-lg hover:bg-red-100 active:scale-95 transition"
+                title="Close"
               >
-                <ArrowDownCircle className="w-4 h-4 text-emerald-600" />
-                <span>Deposit (QR Scan)</span>
+                <X className="w-5 h-5 stroke-[2.5]" />
               </button>
-              <button
-                onClick={handleOpenWithdrawTab}
-                className="bg-red-700 hover:bg-red-800 text-white py-2.5 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-md transition transform active:scale-95 border border-red-500"
-              >
-                <ArrowUpCircle className="w-4 h-4 text-amber-300" />
-                <span>Withdraw</span>
-              </button>
-            </div>
-          </div>
-        </div>
 
-        {/* Main Content Area */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-          
-          {/* HOME TAB */}
-          {activeTab === 'home' && (
-            <div className="space-y-4">
-              {/* Sub-tabs: Normal Plan vs VIP Plan */}
-              <div className="flex bg-red-100 p-1 rounded-2xl shadow-inner">
-                <button
-                  onClick={() => setPlanSubTab('normal')}
-                  className={`flex-1 py-2 text-sm font-bold rounded-xl transition ${planSubTab === 'normal' ? 'bg-red-600 text-white shadow-md' : 'text-red-700 hover:text-red-900'}`}
-                >
-                  Normal Plan
-                </button>
-                <button
-                  onClick={() => setPlanSubTab('vip')}
-                  className={`flex-1 py-2 text-sm font-bold rounded-xl transition ${planSubTab === 'vip' ? 'bg-red-600 text-white shadow-md' : 'text-red-700 hover:text-red-900'}`}
-                >
-                  VIP Plans (₹599 / ₹899 / ₹1900)
-                </button>
-              </div>
-
-              {/* Notice Banner */}
-              <div className="bg-gradient-to-r from-amber-500 to-orange-500 text-white p-3.5 rounded-2xl shadow-md flex items-center space-x-3">
-                <Flame className="w-6 h-6 flex-shrink-0 animate-pulse text-yellow-200" />
-                <div className="text-xs">
-                  <p className="font-bold">⭐ Real Cloud Storage (Firestore) Active!</p>
-                  <p className="text-amber-100">Scan QR, take screenshot, pay amount, and fill UTR. Data is saved securely in the cloud database.</p>
-                </div>
-              </div>
-
-              {/* Plans List with KitKat Thumbnails */}
-              <div className="space-y-4">
-                {INITIAL_PLANS.filter(p => p.category === planSubTab).map((plan) => (
-                  <div 
-                    key={plan.id}
-                    className="bg-white rounded-2xl shadow-lg border border-red-100 overflow-hidden transition transform hover:-translate-y-0.5"
-                  >
-                    {/* Plan Header */}
-                    <div className="bg-gradient-to-r from-red-600 to-rose-600 text-white px-4 py-2 flex justify-between items-center text-xs font-bold">
-                      <span>{plan.name}</span>
-                      <span className="bg-amber-400 text-neutral-900 px-2 py-0.5 rounded-md uppercase tracking-wider">{plan.limit}</span>
-                    </div>
-
-                    {/* Plan Body */}
-                    <div className="p-4">
-                      <div className="flex gap-4 items-center mb-4">
-                        {/* KitKat Thumbnail Image */}
-                        <div className="w-32 h-20 bg-neutral-900 rounded-xl overflow-hidden shadow-md flex-shrink-0 border-2 border-red-500">
-                          <img 
-                            src="/assets/aistudio/IMG_4653_57592a84.png" 
-                            alt="KitKat Plan Thumbnail" 
-                            className="w-full h-full object-cover transform hover:scale-105 transition"
-                          />
-                        </div>
-
-                        {/* Details Grid */}
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-2 flex-1 text-sm">
-                          <div>
-                            <p className="text-xs text-neutral-500">Price</p>
-                            <p className="font-bold text-red-600 text-base">₹{plan.price.toLocaleString()}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-neutral-500">Daily Return</p>
-                            <p className="font-bold text-emerald-600 text-base">₹{plan.daily.toLocaleString()}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-neutral-500">Total Return</p>
-                            <p className="font-bold text-neutral-800">₹{plan.total.toLocaleString()}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-neutral-500">Duration</p>
-                            <p className="font-bold text-neutral-800">{plan.days} Days</p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Buy Button */}
-                      <button
-                        onClick={() => setShowPlanConfirmModal(plan)}
-                        className="w-full bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white py-3 rounded-xl font-bold shadow-lg flex items-center justify-center space-x-2 transition active:scale-98"
-                      >
-                        <ShoppingCartIcon className="w-4 h-4" />
-                        <span>{plan.vipLevel ? `Buy VIP ${plan.vipLevel} (₹{plan.price.toLocaleString()})` : `Buy Now (₹{plan.price.toLocaleString()})`}</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* DEPOSIT TAB (AirPay QR with Screenshot & UTR Notice) */}
-          {activeTab === 'deposit' && (
-            <div className="bg-white p-5 rounded-3xl shadow-xl border border-red-100 space-y-4">
-              <div className="text-center">
-                <div className="w-14 h-14 bg-red-100 text-red-600 rounded-2xl flex items-center justify-center mx-auto mb-2 font-bold text-2xl shadow">
-                  ⚡
-                </div>
-                <h2 className="font-black text-xl text-neutral-900">AirPay QR Deposit & Verification</h2>
-                <p className="text-xs text-neutral-500">Scan QR, take payment screenshot, fill UTR, & add money to cloud wallet.</p>
-              </div>
-
-              {/* Deposit Instructions & Notice Box */}
-              <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl text-xs space-y-2 text-amber-900">
-                <p className="font-bold flex items-center space-x-1.5 text-amber-800">
-                  <Info className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                  <span>Important Deposit Instructions:</span>
-                </p>
-                <ol className="list-decimal list-inside space-y-1 text-[11px] text-amber-900 pl-1 font-medium">
-                  <li>Scan the AirPay QR code below using any UPI app (GPay / PhonePe / Paytm).</li>
-                  <li>Complete the payment and <strong>take a payment screenshot</strong>.</li>
-                  <li>Enter the correct <strong>UTR / Reference Number</strong> below.</li>
-                  <li>Click verify to successfully <strong>add money to your cloud wallet</strong>.</li>
-                </ol>
-              </div>
-
-              {/* AirPay QR Image */}
-              <div className="bg-neutral-900 p-4 rounded-2xl text-center shadow-inner">
-                <p className="text-xs text-amber-300 font-bold mb-3 flex items-center justify-center space-x-1">
-                  <Camera className="w-4 h-4 text-amber-400" />
-                  <span>Scan QR Code & Take Screenshot After Payment</span>
-                </p>
-                <div className="bg-white p-2.5 rounded-2xl inline-block shadow-md">
+              {/* White Floating Card with Rounded Corners */}
+              <div className="bg-white rounded-[38px] px-6 pt-5 pb-6 shadow-2xl relative border border-white flex flex-col items-center animate-in zoom-in duration-200">
+                {/* Round Dual-Ring KitKat Logo Badge */}
+                <div className="w-[96px] h-[96px] rounded-full p-1 bg-white shadow-xl flex items-center justify-center mb-2.5">
                   <img 
-                    src="/assets/aistudio/IMG_4551_95c19a5d.png" 
-                    alt="AirPay QR Code" 
-                    className="w-56 h-56 object-contain mx-auto rounded-xl"
+                    src="/assets/aistudio/kitkat_official_round_badge.png" 
+                    alt="Nestle KitKat Logo" 
+                    className="w-full h-full object-cover rounded-full" 
                   />
                 </div>
-                <p className="text-[11px] text-neutral-300 mt-3 font-mono font-bold">UPI ID: airpay.merchant@pnb</p>
+
+                {/* Welcome Heading with Red Underline */}
+                <h3 className="text-2xl font-black text-[#7a0c0c] tracking-tight text-center">
+                  Welcome To KitKat
+                </h3>
+                <div className="w-24 h-1.5 bg-[#e50914] rounded-full mx-auto mt-1.5 mb-5"></div>
+
+                {/* Min Deposit & Min Withdraw Side-by-Side Cards */}
+                <div className="grid grid-cols-2 gap-3.5 w-full mb-3.5">
+                  <div className="bg-[#fff0f0] p-4 rounded-[22px] border border-red-100/60 shadow-xs">
+                    <p className="text-xs text-neutral-500 font-bold mb-1">Min deposit</p>
+                    <p className="text-2xl font-black text-neutral-900 tracking-tight">₹250.00</p>
+                  </div>
+                  <div className="bg-[#fff0f0] p-4 rounded-[22px] border border-red-100/60 shadow-xs">
+                    <p className="text-xs text-neutral-500 font-bold mb-1">Min withdraw</p>
+                    <p className="text-2xl font-black text-neutral-900 tracking-tight">₹120.00</p>
+                  </div>
+                </div>
+
+                {/* Invite Commission Section with 3 Tier Percentages */}
+                <div className="w-full bg-white p-4 rounded-[24px] border border-red-100 shadow-xs mb-5">
+                  <p className="text-xs font-black text-neutral-800 mb-3 text-center">Invite commission</p>
+                  <div className="grid grid-cols-3 gap-2.5 text-center">
+                    <div className="bg-[#fff0f0] p-3 rounded-2xl">
+                      <p className="text-[11px] text-neutral-400 font-bold mb-1">Level 1</p>
+                      <p className="text-xl font-black text-[#e50914]">40%</p>
+                    </div>
+                    <div className="bg-[#fff0f0] p-3 rounded-2xl">
+                      <p className="text-[11px] text-neutral-400 font-bold mb-1">Level 2</p>
+                      <p className="text-xl font-black text-[#e50914]">3%</p>
+                    </div>
+                    <div className="bg-[#fff0f0] p-3 rounded-2xl">
+                      <p className="text-[11px] text-neutral-400 font-bold mb-1">Level 3</p>
+                      <p className="text-xl font-black text-[#e50914]">1%</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Support & Channel Buttons */}
+                <div className="grid grid-cols-2 gap-3 w-full">
+                  <a
+                    href="https://t.me/kitkat134"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowWelcomeModal(false)}
+                    className="bg-[#22c55e] hover:bg-emerald-600 text-white py-4 rounded-2xl font-black text-sm flex items-center justify-center space-x-2 shadow-lg shadow-emerald-500/25 active:scale-98 transition"
+                  >
+                    <MessageCircle className="w-5 h-5 fill-white" />
+                    <span>Support</span>
+                  </a>
+                  <a
+                    href="https://t.me/kitkat134"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowWelcomeModal(false)}
+                    className="bg-[#e50914] hover:bg-red-700 text-white py-4 rounded-2xl font-black text-sm flex items-center justify-center space-x-2 shadow-lg shadow-red-500/25 active:scale-98 transition"
+                  >
+                    <Send className="w-5 h-5 fill-white" />
+                    <span>Channel</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SUB-PAGES & TABS ROUTING */}
+
+        {/* RECHARGE / DEPOSIT PAGE */}
+        {/* RECHARGE / DEPOSIT PAGE (Matches IMG_4786: ONLY Amount Selection & Quick Pills, Continue Opens ME-QR Gateway) */}
+        {subPage === 'recharge' && (
+          <div className="flex-1 bg-[#fff5f5] flex flex-col min-h-screen">
+            {/* Curved Top Header with Balance */}
+            <div className="bg-gradient-to-b from-[#e61e2b] to-[#dc0915] text-white pt-5 pb-7 px-4 rounded-b-[36px] shadow-lg">
+              <div className="flex items-center justify-between">
+                <button 
+                  type="button"
+                  onClick={() => setSubPage('main')}
+                  className="w-9 h-9 bg-white/20 hover:bg-white/30 rounded-full flex items-center justify-center text-white transition active:scale-95"
+                  title="Back"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <h1 className="text-base font-black tracking-wide text-white">Recharge</h1>
+                <div className="w-9"></div>
               </div>
 
-              {/* Verification Message */}
-              {verificationMessage && (
-                <div className={`p-3 rounded-xl text-xs font-bold text-center ${verificationMessage.startsWith('✅') ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
-                  {verificationMessage}
-                </div>
-              )}
+              {/* Large Balance Display */}
+              <div className="text-center pt-3 pb-2">
+                <span className="text-4xl font-black text-white tracking-tight">₹{Number(rechargeBalance || 0).toLocaleString()}</span>
+              </div>
+            </div>
 
-              <form onSubmit={handleAirPayDepositSubmit} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">Select Deposit Amount (₹)</label>
-                  <div className="grid grid-cols-3 gap-2 mb-2">
-                    {['599', '899', '1900', '5000', '10000', '25000'].map((amt) => (
+            {/* Segmented Pill Tab Bar (Floating over header) */}
+            <div className="px-4 -mt-5 relative z-10">
+              <div className="flex bg-white p-1 rounded-full shadow-md border border-neutral-100 max-w-sm mx-auto">
+                <button
+                  type="button"
+                  onClick={() => setSubPage('recharge')}
+                  className="flex-1 py-2.5 px-4 bg-gradient-to-r from-[#d91424] to-[#e50914] text-white font-black text-xs rounded-full shadow-md shadow-red-500/25 flex items-center justify-center space-x-1.5 transition"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>Recharge</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubPage('withdraw')}
+                  className="flex-1 py-2.5 px-4 text-neutral-500 hover:text-neutral-800 font-bold text-xs rounded-full flex items-center justify-center space-x-1.5 transition"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>Withdraw</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Main Content Area */}
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto max-w-md mx-auto w-full pb-8">
+              {/* "Enter amount" Card */}
+              <div className="bg-white rounded-[28px] p-5 shadow-sm border border-neutral-100 space-y-3.5">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-black text-neutral-900 text-sm">Enter amount</h3>
+                  <span className="text-[11px] text-neutral-400 font-semibold">Tap a quick amount below</span>
+                </div>
+
+                {/* Amount Input with Currency Symbol and Clear (X) Button */}
+                <div className="bg-[#fff8f8] border border-red-100/80 rounded-2xl px-4 py-3.5 flex items-center justify-between">
+                  <div className="flex items-center space-x-2 flex-1">
+                    <span className="text-2xl font-black text-[#5a0c10]">₹</span>
+                    <input
+                      type="number"
+                      value={rechargeAmount}
+                      onChange={(e) => setRechargeAmount(e.target.value)}
+                      placeholder="0"
+                      className="w-full bg-transparent text-2xl font-black text-[#5a0c10] focus:outline-none placeholder:text-neutral-300"
+                    />
+                  </div>
+                  {rechargeAmount ? (
+                    <button
+                      type="button"
+                      onClick={() => setRechargeAmount('')}
+                      className="w-5 h-5 rounded-full bg-neutral-300/80 hover:bg-neutral-400 text-white flex items-center justify-center transition"
+                      title="Clear amount"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+
+                {/* Minimum Recharge Note */}
+                <div className="flex items-center space-x-1.5 text-xs text-neutral-500 font-medium px-1">
+                  <div className="w-4 h-4 rounded-full bg-red-100 text-[#e50914] flex items-center justify-center flex-shrink-0 text-[10px] font-black">
+                    i
+                  </div>
+                  <span>Minimum recharge ₹250</span>
+                </div>
+
+                {/* Quick Amount Buttons Grid (matching IMG_4786) */}
+                <div className="grid grid-cols-3 gap-2.5 pt-1">
+                  {['720', '285', '520', '1000', '2000', '4000', '4785'].map((amt) => {
+                    const isSelected = rechargeAmount === amt;
+                    const is4K = amt === '4000';
+                    return (
                       <button
                         key={amt}
                         type="button"
                         onClick={() => setRechargeAmount(amt)}
-                        className={`py-2 rounded-xl text-xs font-bold border transition ${rechargeAmount === amt ? 'bg-red-600 text-white border-red-600 shadow' : 'bg-neutral-50 text-neutral-800 border-neutral-200 hover:bg-neutral-100'}`}
+                        className={`py-3 rounded-2xl text-xs font-black transition relative active:scale-95 ${
+                          isSelected
+                            ? 'bg-gradient-to-r from-[#d91424] to-[#e50914] text-white shadow-lg shadow-red-500/25 ring-2 ring-red-400/40'
+                            : 'bg-white text-neutral-800 border border-neutral-100 shadow-sm hover:border-neutral-200'
+                        }`}
                       >
+                        {is4K && (
+                          <span className="absolute -top-2 right-2 bg-amber-400 text-neutral-950 text-[8px] font-black px-1.5 py-0.2 rounded-full uppercase tracking-tighter shadow">
+                            4K QR
+                          </span>
+                        )}
                         ₹{Number(amt).toLocaleString()}
                       </button>
-                    ))}
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Payment Channel Selection with Official Logos */}
+              <div className="bg-white rounded-[28px] p-5 shadow-sm border border-neutral-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2 text-neutral-900 font-black text-xs uppercase tracking-wider">
+                    <div className="w-6 h-6 rounded-lg bg-red-50 text-[#e50914] flex items-center justify-center">
+                      <CreditCard className="w-3.5 h-3.5" />
+                    </div>
+                    <span>Select Payment Gateway</span>
                   </div>
-                  <input
-                    type="number"
-                    value={rechargeAmount}
-                    onChange={(e) => setRechargeAmount(e.target.value)}
-                    placeholder="Enter deposit amount"
-                    className="w-full px-4 py-3 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-red-500 font-bold text-neutral-900 text-sm"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">Enter UTR / Ref Number (From Payment Screenshot)</label>
-                  <input
-                    type="text"
-                    value={utrNumber}
-                    onChange={(e) => setUtrNumber(e.target.value)}
-                    placeholder="e.g. 637289192837 (Min 8 digits)"
-                    className="w-full px-4 py-3 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-red-500 font-bold text-neutral-900 text-sm"
-                    required
-                  />
-                  <p className="text-[10px] text-red-600 font-medium mt-1">⚠️ Note: Pay and fill UTR to add money to cloud wallet. No pay = no add money.</p>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isVerifying}
-                  className="w-full bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white py-3.5 rounded-xl font-bold shadow-lg transition active:scale-98 text-sm flex items-center justify-center space-x-2"
-                >
-                  {isVerifying ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>Verifying UTR in Cloud Database...</span>
-                    </>
-                  ) : (
-                    <>
-                      <QrCode className="w-5 h-5" />
-                      <span>Pay & Fill UTR to Add Money (₹{Number(rechargeAmount || 0).toLocaleString()})</span>
-                    </>
-                  )}
-                </button>
-              </form>
-            </div>
-          )}
-
-          {/* WITHDRAW TAB */}
-          {activeTab === 'withdraw' && (
-            <div className="space-y-4 pb-6">
-              
-              {/* VIP Required Alert Banner */}
-              {currentVipLevel === 0 && (
-                <div className="bg-red-600 text-white p-3.5 rounded-2xl shadow-lg flex items-center space-x-3 animate-pulse">
-                  <ShieldAlert className="w-6 h-6 flex-shrink-0" />
-                  <p className="text-xs font-bold leading-snug">
-                    Withdraw करने के लिए VIP वाला plan खरीदना ज़रूरी है। (VIP plan required to withdraw)
-                  </p>
-                </div>
-              )}
-
-              {/* Bank Account Section */}
-              <div className="bg-white p-4 rounded-2xl shadow-md border border-red-100 space-y-3">
-                <div className="flex justify-between items-center pb-2 border-b border-neutral-100">
-                  <span className="font-extrabold text-sm text-neutral-800 flex items-center space-x-1.5">
-                    <Building2 className="w-4 h-4 text-red-600" />
-                    <span>Bank account</span>
+                  <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    ⚡ Auto-Verify
                   </span>
-                  <button 
-                    onClick={() => showNotification('Bank edit mode active')}
-                    className="bg-red-50 text-red-600 hover:bg-red-100 px-3 py-1 rounded-lg text-xs font-bold transition"
+                </div>
+
+                <div className="space-y-2.5 pt-1">
+                  {/* Channel 1: PhonePe & GPay Dynamic Gateway */}
+                  <button
+                    type="button"
+                    onClick={() => setPaymentChannel('channel1')}
+                    className={`w-full p-3 rounded-2xl border text-left flex items-center justify-between transition ${
+                      paymentChannel === 'channel1'
+                        ? 'border-red-500 bg-red-50/50 shadow-sm ring-1 ring-red-400'
+                        : 'border-neutral-200 hover:border-neutral-300 bg-white'
+                    }`}
                   >
-                    Change
+                    <div className="flex items-center space-x-3">
+                      <div className="w-9 h-9 rounded-xl bg-[#5f259f]/10 text-[#5f259f] flex items-center justify-center font-black text-xs border border-[#5f259f]/20 shadow-xs">
+                        UPI
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-1.5">
+                          <p className="text-xs font-black text-neutral-900">PhonePe / GPay Fast Gateway</p>
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 bg-purple-100 text-purple-700 rounded-md">Fast</span>
+                        </div>
+                        <p className="text-[10px] text-neutral-500">Auto-generated dynamic QR & 12-digit UTR auto-credit</p>
+                      </div>
+                    </div>
+                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${paymentChannel === 'channel1' ? 'border-[#e50914] bg-[#e50914]' : 'border-neutral-300'}`}>
+                      {paymentChannel === 'channel1' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </div>
+                  </button>
+
+                  {/* Channel 2: Paytm & BHIM UPI Gateway */}
+                  <button
+                    type="button"
+                    onClick={() => setPaymentChannel('channel2')}
+                    className={`w-full p-3 rounded-2xl border text-left flex items-center justify-between transition ${
+                      paymentChannel === 'channel2'
+                        ? 'border-red-500 bg-red-50/50 shadow-sm ring-1 ring-red-400'
+                        : 'border-neutral-200 hover:border-neutral-300 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-3">
+                      <div className="w-9 h-9 rounded-xl bg-[#00baf2]/10 text-[#00baf2] flex items-center justify-center font-black text-xs border border-[#00baf2]/20 shadow-xs">
+                        QR
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-1.5">
+                          <p className="text-xs font-black text-neutral-900">Paytm & BHIM Instant Gateway</p>
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 bg-sky-100 text-sky-700 rounded-md">Instant</span>
+                        </div>
+                        <p className="text-[10px] text-neutral-500">High-speed settlement with instant UTR validation</p>
+                      </div>
+                    </div>
+                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${paymentChannel === 'channel2' ? 'border-[#e50914] bg-[#e50914]' : 'border-neutral-300'}`}>
+                      {paymentChannel === 'channel2' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </div>
+                  </button>
+
+                  {/* Channel 3: Direct Dynamic UPI QR */}
+                  <button
+                    type="button"
+                    onClick={() => setPaymentChannel('channel3')}
+                    className={`w-full p-3 rounded-2xl border text-left flex items-center justify-between transition ${
+                      paymentChannel === 'channel3'
+                        ? 'border-red-500 bg-red-50/50 shadow-sm ring-1 ring-red-400'
+                        : 'border-neutral-200 hover:border-neutral-300 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-3">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-black text-xs border border-emerald-200 shadow-xs">
+                        SCAN
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-1.5">
+                          <p className="text-xs font-black text-neutral-900">Direct Dynamic QR Code</p>
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 bg-emerald-100 text-emerald-700 rounded-md">24/7</span>
+                        </div>
+                        <p className="text-[10px] text-neutral-500">Scan using any UPI app with embedded remark</p>
+                      </div>
+                    </div>
+                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${paymentChannel === 'channel3' ? 'border-[#e50914] bg-[#e50914]' : 'border-neutral-300'}`}>
+                      {paymentChannel === 'channel3' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </div>
                   </button>
                 </div>
+              </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <p className="text-neutral-400">Account holder</p>
-                    <p className="font-bold text-neutral-800 mt-0.5">{accountHolder}</p>
+              {/* "How it works" Section (matching IMG_4786) */}
+              <div className="bg-white rounded-[28px] p-5 shadow-sm border border-neutral-100 space-y-3">
+                <div className="flex items-center space-x-2 text-neutral-900 font-black text-xs uppercase tracking-wider">
+                  <div className="w-6 h-6 rounded-lg bg-red-50 text-[#e50914] flex items-center justify-center">
+                    <FileText className="w-3.5 h-3.5" />
                   </div>
-                  <div>
-                    <p className="text-neutral-400">Account number</p>
-                    <p className="font-bold text-neutral-800 mt-0.5 font-mono">{accountNumber}</p>
-                  </div>
-                  <div className="col-span-2 pt-2 border-t border-neutral-100 flex justify-between items-center">
-                    <div>
-                      <p className="text-neutral-400">IFSC code</p>
-                      <p className="font-bold text-neutral-800 mt-0.5 font-mono">{ifscCode}</p>
+                  <span>How it works</span>
+                </div>
+
+                <div className="space-y-3 pl-1 text-xs">
+                  <div className="flex items-start space-x-3">
+                    <div className="w-5 h-5 rounded-full bg-red-100 text-[#e50914] flex items-center justify-center flex-shrink-0 text-[11px] font-black mt-0.5">
+                      1
                     </div>
-                    <span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-[10px] font-bold">Verified Bank</span>
+                    <p className="text-neutral-600 font-medium leading-tight">Minimum deposit amount is ₹250.</p>
+                  </div>
+                  <div className="flex items-start space-x-3">
+                    <div className="w-5 h-5 rounded-full bg-red-100 text-[#e50914] flex items-center justify-center flex-shrink-0 text-[11px] font-black mt-0.5">
+                      2
+                    </div>
+                    <p className="text-neutral-600 font-medium leading-tight">Instant dynamic QR with auto-verification & 0 wait time.</p>
+                  </div>
+                  <div className="flex items-start space-x-3">
+                    <div className="w-5 h-5 rounded-full bg-red-100 text-[#e50914] flex items-center justify-center flex-shrink-0 text-[11px] font-black mt-0.5">
+                      3
+                    </div>
+                    <p className="text-neutral-600 font-medium leading-tight">For any issue contact official 24/7 Telegram support.</p>
                   </div>
                 </div>
               </div>
 
-              {/* Withdrawal Amount Section */}
+              {/* Big Continue Button - Opens Dynamic QR Gateway */}
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleRechargeContinue()}
+                  disabled={isRechargeLoading}
+                  className="w-full bg-gradient-to-r from-[#d91424] to-[#e50914] hover:from-red-700 hover:to-red-800 text-white py-4 rounded-full font-black text-sm shadow-xl shadow-red-500/30 flex items-center justify-center space-x-2 active:scale-98 transition disabled:opacity-75"
+                >
+                  {isRechargeLoading ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>Generating Dynamic QR Gateway...</span>
+                    </>
+                  ) : (
+                    <span>Continue ₹{Number(rechargeAmount || 720).toLocaleString()} ➔</span>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* DEPOSIT GATEWAY WITH DYNAMIC QR & AUTO-VERIFICATION */}
+        {subPage === 'deposit-gateway' && (
+          <div className="flex-1 bg-neutral-950 text-neutral-100 flex flex-col min-h-screen">
+            <div className="bg-neutral-900/90 backdrop-blur-md text-white pt-5 pb-4 px-4 border-b border-neutral-800 flex items-center justify-between sticky top-0 z-20">
+              <button 
+                onClick={() => setSubPage('recharge')}
+                className="w-9 h-9 bg-white/10 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h1 className="text-base font-black tracking-wide text-amber-400">Payment Gateway</h1>
+              <div className="w-9"></div>
+            </div>
+
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto max-w-md mx-auto w-full">
+              
+              {/* Remark Bar matching screenshot IMG_4849 */}
+              <div className="bg-neutral-900 border border-neutral-800 rounded-2xl px-4 py-3 flex items-center justify-between shadow-lg">
+                <div className="flex items-center space-x-2">
+                  <span className="text-neutral-400 text-xs font-semibold">Remark:</span>
+                  <span className="font-mono font-black text-white text-sm tracking-wider">{depositRemark || 'T01eashvrbss'}</span>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(depositRemark || 'T01eashvrbss');
+                    showNotification('Remark copied!');
+                  }}
+                  className="text-amber-400 hover:text-amber-300 bg-neutral-800 hover:bg-neutral-700 p-2 rounded-xl transition border border-neutral-700"
+                  title="Copy Remark"
+                >
+                  <Copy className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Warning Notice matching screenshot */}
+              <div className="flex items-start space-x-2 px-1">
+                <span className="text-amber-400 text-sm">⚠️</span>
+                <p className="text-xs font-bold text-amber-400 leading-snug">
+                  Adding the remark ensures your payment is auto-credited in time.
+                </p>
+              </div>
+
+              {/* Live Running Deposit Countdown Timer & Amount Banner */}
+              <div className="bg-neutral-900/90 border border-neutral-800 p-4 rounded-3xl shadow-xl flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">Payment Amount</p>
+                  <h2 className="text-2xl font-black text-amber-300">₹{Number(rechargeAmount || 720).toLocaleString()}</h2>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">Payment Timer</p>
+                  <div className={`font-mono text-base font-black flex items-center justify-end space-x-1 ${depositSecondsLeft <= 60 ? 'text-red-500 animate-pulse' : 'text-red-400'}`}>
+                    <Clock className="w-4 h-4 text-amber-400 animate-spin" />
+                    <span>{formatTimer(depositSecondsLeft)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Golden-bordered Recharge QR Code Box */}
+              <div className="bg-neutral-900/90 border border-neutral-800 p-5 rounded-3xl shadow-xl text-center flex flex-col items-center space-y-4">
+                <div className="bg-white p-3.5 rounded-3xl shadow-2xl border-4 border-amber-400 max-w-[280px] w-full relative">
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-amber-400 text-neutral-950 font-black text-[10px] px-3.5 py-0.5 rounded-full uppercase tracking-wider shadow whitespace-nowrap">
+                    {Number(rechargeAmount) === 720
+                      ? 'Official ₹720 QR Code'
+                      : Number(rechargeAmount) === 285
+                      ? 'Official ₹285 QR Code'
+                      : Number(rechargeAmount) === 520
+                      ? 'Official ₹520 QR Code'
+                      : Number(rechargeAmount) >= 4000
+                      ? 'Official 4K High Recharge QR'
+                      : `Official ₹${Number(rechargeAmount || 720).toLocaleString()} QR Code`}
+                  </div>
+                  <img 
+                    src={depositQrUrl || (Number(rechargeAmount) === 720 ? '/assets/aistudio/IMG_5207_4864d11d.jpeg' : Number(rechargeAmount) === 285 ? '/assets/aistudio/IMG_5208_b9abed99.jpeg' : Number(rechargeAmount) === 520 ? '/assets/aistudio/IMG_5209_2ff707da.jpeg' : '/assets/aistudio/kitkat_user_qr.png')} 
+                    alt="Official UPI Payment QR Code" 
+                    className="w-full aspect-square object-contain mx-auto rounded-xl bg-white"
+                    loading="eager"
+                    decoding="sync"
+                    onError={(e) => {
+                      const amt = Number(rechargeAmount);
+                      if (amt === 720) {
+                        e.currentTarget.src = '/api/payment/qr-image/720';
+                      } else if (amt === 285) {
+                        e.currentTarget.src = '/api/payment/qr-image/285';
+                      } else if (amt === 520) {
+                        e.currentTarget.src = '/api/payment/qr-image/520';
+                      } else {
+                        e.currentTarget.src = '/api/payment/qr-image/4000';
+                      }
+                    }}
+                  />
+                </div>
+
+                {/* Quick 1-Tap QR Switcher for 285, 520, 720, and 4K */}
+                <div className="flex items-center justify-center gap-1.5 w-full -mt-1">
+                  <span className="text-[10px] text-neutral-400 font-bold mr-1">Switch QR:</span>
+                  {[285, 520, 720, 4000].map((quickAmt) => {
+                    const isAct = Number(rechargeAmount) === quickAmt;
+                    return (
+                      <button
+                        key={quickAmt}
+                        type="button"
+                        onClick={() => {
+                          setRechargeAmount(quickAmt.toString());
+                          const targetQr = getAmountSpecificQr(quickAmt);
+                          setDepositQrUrl(targetQr);
+                          showNotification(`Switched to ₹${quickAmt === 4000 ? '4,000 High Recharge' : quickAmt} Official QR!`);
+                        }}
+                        className={`px-2.5 py-1 rounded-xl text-[11px] font-black transition active:scale-95 ${
+                          isAct
+                            ? 'bg-amber-400 text-neutral-950 shadow-md ring-2 ring-amber-300/50'
+                            : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700 border border-neutral-700'
+                        }`}
+                      >
+                        ₹{quickAmt === 4000 ? '4K' : quickAmt}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Scanner Reload & Live Gateway Status */}
+                <div className="flex items-center justify-between w-full bg-neutral-950/70 border border-neutral-800 rounded-2xl px-3.5 py-2">
+                  <button
+                    type="button"
+                    onClick={handleReloadScanner}
+                    disabled={isReloadingScanner}
+                    className="bg-amber-400 hover:bg-amber-300 text-neutral-950 px-3 py-1.5 rounded-xl text-xs font-black flex items-center space-x-1.5 shadow-md transition active:scale-95 disabled:opacity-50"
+                    title="Reload scanner with fresh session"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isReloadingScanner ? 'animate-spin' : ''}`} />
+                    <span>{isReloadingScanner ? 'Reloading...' : 'Reload Scanner'}</span>
+                  </button>
+                  <div className="flex items-center space-x-1.5 text-[11px] text-emerald-400 font-bold">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>Scanner Active</span>
+                  </div>
+                </div>
+
+                {/* Popular UPI Apps Quick Launch */}
+                <div className="w-full space-y-2">
+                  <a
+                    href={depositUpiUrl}
+                    className="w-full bg-[#ff7a00] hover:bg-[#e86f00] text-neutral-950 py-3.5 rounded-2xl font-black text-sm shadow-xl block text-center uppercase tracking-wide transition active:scale-98"
+                  >
+                    Open UPI App & Pay ₹{Number(rechargeAmount || 720).toLocaleString()}
+                  </a>
+                  
+                  <div className="flex gap-2">
+                    <a
+                      href={depositQrUrl || (Number(rechargeAmount) >= 4000 ? '/assets/aistudio/kitkat_user_qr.png' : '/assets/aistudio/IMG_5207_4864d11d.jpeg')}
+                      download={`KitKat_${Number(rechargeAmount) >= 4000 ? '4K_High_Recharge' : `Recharge_${rechargeAmount || '720'}`}_QR.png`}
+                      className="flex-1 bg-neutral-800 hover:bg-neutral-700 text-amber-400 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-1.5 border border-neutral-700 transition"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Save QR</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText('9352351017@superyes');
+                        showNotification('UPI ID 9352351017@superyes copied!');
+                      }}
+                      className="flex-1 bg-neutral-800 hover:bg-neutral-700 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-1.5 border border-neutral-700 transition"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Copy UPI ID</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Payment Details Info Card */}
+              <div className="bg-neutral-900/90 border border-neutral-800 p-4 rounded-3xl shadow-xl space-y-2.5 text-xs">
+                <div className="flex justify-between items-center bg-neutral-800/80 p-3 rounded-2xl">
+                  <div>
+                    <span className="text-neutral-400">Merchant UPI: </span>
+                    <span className="font-mono font-bold text-amber-300">9352351017@superyes</span>
+                  </div>
+                  <button 
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText('9352351017@superyes');
+                      showNotification('UPI ID copied!');
+                    }}
+                    className="text-amber-400 hover:text-amber-300 bg-neutral-700 p-1.5 rounded-xl transition"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex justify-between items-center bg-neutral-800/80 p-3 rounded-2xl">
+                  <div>
+                    <span className="text-neutral-400">Order ID: </span>
+                    <span className="font-mono font-bold text-white">{depositOrderId}</span>
+                  </div>
+                  <button 
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(depositOrderId);
+                      showNotification('Order ID copied!');
+                    }}
+                    className="text-amber-400 hover:text-amber-300 bg-neutral-700 p-1.5 rounded-xl transition"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* UTR Auto-Verification Section (No Idle Admin Webhook Review) */}
+              <div className="bg-neutral-900/90 border border-neutral-800 p-5 rounded-3xl shadow-xl space-y-3.5">
+                <div className="flex justify-between items-center">
+                  <div className="flex items-center space-x-1.5">
+                    <span className="text-amber-400 font-black text-xs uppercase tracking-wider">COMPLETE AUTO-VERIFICATION</span>
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 bg-emerald-950 text-emerald-400 rounded-md border border-emerald-800">Instant</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-neutral-400">Timer: {formatTimer(depositSecondsLeft)}</span>
+                </div>
+
+                {verificationMessage && (
+                  <div className={`p-3.5 rounded-2xl text-xs font-bold leading-relaxed ${
+                    depositPaymentStatus === 'verified'
+                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-600'
+                      : depositPaymentStatus === 'pending'
+                      ? 'bg-amber-950/80 text-amber-300 border border-amber-600'
+                      : 'bg-red-950/80 text-red-300 border border-red-600'
+                  }`}>
+                    {verificationMessage}
+                  </div>
+                )}
+
+                {depositSecondsLeft <= 0 && (
+                  <div className="p-3.5 rounded-2xl bg-red-950/80 text-red-300 border border-red-600 text-xs font-bold text-center space-y-2">
+                    <p>⚠️ Deposit session expired. Timer reached 00:00:00.</p>
+                    <button
+                      type="button"
+                      onClick={handleRechargeContinue}
+                      className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow"
+                    >
+                      Start New Deposit Session
+                    </button>
+                  </div>
+                )}
+
+                <form onSubmit={handleDepositGatewayVerify} className="space-y-3">
+                  <div>
+                    <div className="flex justify-between items-center mb-1">
+                      <label className="block text-xs font-semibold text-neutral-300">
+                        Enter 12-Digit UPI Reference Number (UTR)
+                      </label>
+                      <span className="text-[10px] text-amber-400 font-mono font-bold">
+                        {utrNumber.length}/12 digits
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={12}
+                      value={utrNumber}
+                      onChange={(e) => setUtrNumber(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
+                      placeholder="e.g. 438291928374"
+                      disabled={depositPaymentStatus === 'verified' || depositSecondsLeft <= 0}
+                      className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-white font-mono font-bold text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 placeholder:text-neutral-500 tracking-wider"
+                      required
+                    />
+                    <p className="text-[11px] text-neutral-400 mt-1.5 leading-normal">
+                      ⚠️ <span className="text-amber-300 font-bold">Strict Validation:</span> Wrong UTR will not be credited. Enter genuine 12-digit UTR from PhonePe, GPay, or Paytm to credit wallet.
+                    </p>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isVerifying || depositPaymentStatus === 'verified' || depositSecondsLeft <= 0}
+                    className={`w-full py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider shadow-xl flex items-center justify-center space-x-2 transition ${
+                      depositPaymentStatus === 'verified'
+                        ? 'bg-emerald-600 text-white cursor-default'
+                        : depositSecondsLeft <= 0
+                        ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                        : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 text-white active:scale-98'
+                    }`}
+                  >
+                    {isVerifying ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Auto-verifying transaction...</span>
+                      </>
+                    ) : depositPaymentStatus === 'verified' ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Payment Verified & Credited</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Auto-Verify & Credit Wallet</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Auto-Verification Guarantee (No Idle Admin Review) */}
+                <div className="pt-2 border-t border-neutral-800 flex justify-between items-center text-[11px]">
+                  <span className="text-neutral-400">Gateway Status: <b className="text-emerald-400 uppercase">⚡ Auto-Verification Active</b></span>
+                  <span className="text-amber-400 font-bold">Instant Wallet Credit</span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        )}
+
+        {/* WITHDRAW PAGE */}
+        {subPage === 'withdraw' && (
+          <div className="flex-1 bg-[#fff5f5] flex flex-col min-h-screen">
+            {/* Curved Top Header with Balance */}
+            <div className="bg-gradient-to-b from-[#e61e2b] to-[#dc0915] text-white pt-5 pb-7 px-4 rounded-b-[36px] shadow-lg">
+              <div className="flex items-center justify-between">
+                <button 
+                  type="button"
+                  onClick={() => setSubPage('main')}
+                  className="w-9 h-9 bg-white/20 hover:bg-white/30 rounded-full flex items-center justify-center text-white transition active:scale-95"
+                  title="Back"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <h1 className="text-base font-black tracking-wide text-white">Withdrawal</h1>
+                <div className="w-9"></div>
+              </div>
+
+              {/* Large Balance Display */}
+              <div className="text-center pt-3 pb-2">
+                <span className="text-4xl font-black text-white tracking-tight">₹{Number(balance || 0).toLocaleString()}</span>
+              </div>
+            </div>
+
+            {/* Segmented Pill Tab Bar (Floating over header) */}
+            <div className="px-4 -mt-5 relative z-10 mb-4">
+              <div className="flex bg-white p-1 rounded-full shadow-md border border-neutral-100 max-w-sm mx-auto">
+                <button
+                  type="button"
+                  onClick={() => setSubPage('recharge')}
+                  className="flex-1 py-2.5 px-4 text-neutral-500 hover:text-neutral-800 font-bold text-xs rounded-full flex items-center justify-center space-x-1.5 transition"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>Recharge</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubPage('withdraw')}
+                  className="flex-1 py-2.5 px-4 bg-gradient-to-r from-[#d91424] to-[#e50914] text-white font-black text-xs rounded-full shadow-md shadow-red-500/25 flex items-center justify-center space-x-1.5 transition"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>Withdraw</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto max-w-md mx-auto w-full pb-8">
+              {currentVipLevel === 0 && (
+                <div className="bg-[#e50914] text-white p-3.5 rounded-2xl shadow-lg flex items-center space-x-3 animate-pulse">
+                  <ShieldAlert className="w-6 h-6 flex-shrink-0" />
+                  <p className="text-xs font-bold leading-snug">
+                    Withdraw करने के लिए VIP वाला plan खरीदना ज़रूरी है।
+                  </p>
+                </div>
+              )}
+
+              {/* Method Selector */}
+              <div className="flex bg-red-100 p-1 rounded-2xl shadow-inner">
+                <button
+                  type="button"
+                  onClick={() => setWithdrawMethod('bank')}
+                  className={`flex-1 py-2 text-xs font-bold rounded-xl transition flex items-center justify-center space-x-1 ${withdrawMethod === 'bank' ? 'bg-[#e50914] text-white shadow-md' : 'text-red-700'}`}
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>Bank Account</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWithdrawMethod('upi')}
+                  className={`flex-1 py-2 text-xs font-bold rounded-xl transition flex items-center justify-center space-x-1 ${withdrawMethod === 'upi' ? 'bg-[#e50914] text-white shadow-md' : 'text-red-700'}`}
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>UPI ID</span>
+                </button>
+              </div>
+
+              {withdrawMethod === 'bank' ? (
+                showAddBankForm || !isBankLinked || !accountNumber ? (
+                  /* BLANK BANK ACCOUNT ADD FORM */
+                  <div className="bg-white p-5 rounded-3xl shadow-lg border-2 border-red-200 space-y-4">
+                    <div className="flex justify-between items-center pb-2 border-b border-red-100">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-8 h-8 rounded-xl bg-red-100 text-[#e50914] flex items-center justify-center">
+                          <Building2 className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="font-black text-sm text-neutral-900">Add Blank Bank Account</h3>
+                          <p className="text-[10px] text-neutral-400">Fill your bank passbook details for direct payouts</p>
+                        </div>
+                      </div>
+                      {isBankLinked && accountNumber && (
+                        <button 
+                          type="button" 
+                          onClick={() => setShowAddBankForm(false)}
+                          className="text-xs text-neutral-500 font-bold bg-neutral-100 hover:bg-neutral-200 px-2.5 py-1 rounded-lg"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Quick Popular Bank Chips */}
+                    <div>
+                      <label className="block text-[11px] font-bold text-neutral-500 mb-1.5 uppercase">Quick Select Bank</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { name: 'State Bank of India', ifsc: 'SBIN' },
+                          { name: 'HDFC Bank', ifsc: 'HDFC' },
+                          { name: 'ICICI Bank', ifsc: 'ICIC' },
+                          { name: 'Punjab National Bank', ifsc: 'PUNB' },
+                          { name: 'Bank of Baroda', ifsc: 'BARB' },
+                          { name: 'Axis Bank', ifsc: 'UTIB' },
+                          { name: 'Paytm Payments Bank', ifsc: 'PYTM' },
+                          { name: 'Canara Bank', ifsc: 'CNRB' }
+                        ].map((b) => (
+                          <button
+                            key={b.name}
+                            type="button"
+                            onClick={() => {
+                              setBankName(b.name);
+                              if (!ifscCode || ifscCode.length < 4) {
+                                setIfscCode(b.ifsc + '0000000');
+                              }
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition border ${
+                              bankName === b.name
+                                ? 'bg-[#e50914] text-white border-[#e50914] shadow-sm'
+                                : 'bg-red-50 text-neutral-700 border-red-100 hover:bg-red-100'
+                            }`}
+                          >
+                            {b.name.replace(' Bank', '').replace(' Payments', '')}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleSaveBankAccount} className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">Bank Name</label>
+                        <input
+                          type="text"
+                          value={bankName}
+                          onChange={(e) => setBankName(e.target.value)}
+                          placeholder="e.g. State Bank of India, HDFC, PNB"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-bold text-xs text-neutral-900 bg-neutral-50/50"
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">Account Holder Full Name</label>
+                        <input
+                          type="text"
+                          value={accountHolder}
+                          onChange={(e) => setAccountHolder(e.target.value)}
+                          placeholder="Enter name as printed on bank passbook"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-bold text-xs text-neutral-900 bg-neutral-50/50"
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">Bank Account Number</label>
+                        <input
+                          type="text"
+                          value={accountNumber}
+                          onChange={(e) => setAccountNumber(e.target.value.replace(/\s+/g, ''))}
+                          placeholder="Enter 9 to 18 digits bank account number"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-mono font-bold text-xs text-neutral-900 bg-neutral-50/50"
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">Confirm Bank Account Number</label>
+                        <input
+                          type="text"
+                          value={confirmAccountNumber}
+                          onChange={(e) => setConfirmAccountNumber(e.target.value.replace(/\s+/g, ''))}
+                          placeholder="Re-enter bank account number to verify"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-mono font-bold text-xs text-neutral-900 bg-neutral-50/50"
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">IFSC Code (11 Digits)</label>
+                        <input
+                          type="text"
+                          maxLength={11}
+                          value={ifscCode}
+                          onChange={(e) => setIfscCode(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                          placeholder="e.g. SBIN0001234"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-mono font-bold text-xs text-neutral-900 bg-neutral-50/50 uppercase"
+                          required
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full bg-gradient-to-r from-[#e50914] to-red-600 hover:from-red-700 text-white py-3.5 rounded-xl font-black shadow-md text-xs flex items-center justify-center space-x-1.5 transition active:scale-98 mt-2"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>Save & Bind Bank Account</span>
+                      </button>
+                    </form>
+                  </div>
+                ) : (
+                  /* LINKED VERIFIED BANK CARD WITH ACTIONS */
+                  <div className="bg-gradient-to-br from-neutral-900 via-neutral-800 to-neutral-900 text-white p-4.5 rounded-3xl shadow-xl border border-neutral-700 space-y-3 relative overflow-hidden">
+                    <div className="flex justify-between items-start">
+                      <div className="flex items-center space-x-2.5">
+                        <div className="w-10 h-10 rounded-2xl bg-red-600/20 text-[#e50914] border border-red-500/30 flex items-center justify-center shadow-inner">
+                          <Building2 className="w-5 h-5 text-red-500" />
+                        </div>
+                        <div>
+                          <h4 className="font-black text-sm text-white tracking-wide">{bankName || 'Linked Bank'}</h4>
+                          <p className="text-[10px] text-neutral-400 font-mono">IFSC: {ifscCode}</p>
+                        </div>
+                      </div>
+                      <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-2.5 py-0.5 rounded-full text-[10px] font-black flex items-center space-x-1">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Verified</span>
+                      </span>
+                    </div>
+
+                    <div className="pt-2">
+                      <p className="text-[10px] text-neutral-400 uppercase tracking-widest font-semibold">Account Number</p>
+                      <p className="font-mono font-black text-lg text-amber-300 tracking-wider">
+                        •••• •••• {accountNumber.slice(-4)}
+                      </p>
+                    </div>
+
+                    <div className="flex justify-between items-end border-t border-neutral-700/80 pt-2.5">
+                      <div>
+                        <p className="text-[10px] text-neutral-400 uppercase">Card Holder</p>
+                        <p className="font-bold text-xs text-neutral-100">{accountHolder}</p>
+                      </div>
+                      <div className="flex items-center space-x-1.5">
+                        <button
+                          type="button"
+                          onClick={handleRemoveBankAccount}
+                          className="bg-red-950/80 hover:bg-red-900 text-red-300 border border-red-700/60 px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 transition shadow-sm active:scale-95"
+                          title="Remove Bank Account"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                          <span>Remove</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmAccountNumber(accountNumber);
+                            setShowAddBankForm(true);
+                          }}
+                          className="bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-600 px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 transition"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleOpenBlankBankForm}
+                          className="bg-[#e50914] hover:bg-red-700 text-white px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 shadow transition"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Blank</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              ) : (
+                <div className="bg-white p-4 rounded-2xl shadow-md border border-red-100 space-y-3">
+                  <div className="flex justify-between items-center pb-2 border-b border-neutral-100">
+                    <span className="font-extrabold text-sm text-neutral-800 flex items-center space-x-1.5">
+                      <QrCode className="w-4 h-4 text-[#e50914]" />
+                      <span>UPI VPA / ID Payout</span>
+                    </span>
+                  </div>
+                  <div>
+                    <input
+                      type="text"
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                      placeholder="e.g. 9876543210@paytm"
+                      className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 font-mono font-bold text-sm text-neutral-900 bg-white"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="bg-white p-5 rounded-2xl shadow-md border border-red-100 space-y-4">
                 <div className="flex justify-between items-center">
                   <span className="font-bold text-sm text-neutral-800">Enter amount</span>
                   <span className="text-xs font-semibold text-neutral-500">Withdrawable ₹{balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
 
-                {/* Amount Box */}
-                <div className="bg-red-50/50 border border-red-200 p-4 rounded-2xl flex items-center justify-between">
+                <div className="bg-red-50 border border-red-200 p-4 rounded-2xl flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <span className="text-2xl font-black text-red-600">₹</span>
+                    <span className="text-2xl font-black text-[#e50914]">₹</span>
                     <input
                       type="number"
                       value={withdrawAmount}
                       onChange={(e) => setWithdrawAmount(e.target.value)}
                       className="text-2xl font-black text-neutral-900 bg-transparent w-full focus:outline-none"
-                      placeholder="120"
                     />
                   </div>
-                  <button 
-                    onClick={() => setWithdrawAmount('')}
-                    className="w-6 h-6 rounded-full bg-neutral-200 text-neutral-600 flex items-center justify-center text-xs font-bold hover:bg-neutral-300"
-                  >
-                    ✕
-                  </button>
                 </div>
 
-                <div className="flex items-center space-x-1.5 text-xs text-neutral-500">
-                  <AlertCircle className="w-3.5 h-3.5 text-red-600" />
-                  <span>Minimum withdrawal <strong className="text-red-600">₹120</strong></span>
+                <div className="grid grid-cols-4 gap-2">
+                  {[0.25, 0.5, 0.75, 1].map((ratio, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setWithdrawAmount(Math.max(120, Math.floor(balance * ratio)).toString())}
+                      className="py-2 bg-neutral-100 hover:bg-red-50 hover:text-[#e50914] rounded-xl text-xs font-bold transition"
+                    >
+                      {ratio === 1 ? 'Max' : `${ratio * 100}%`}
+                    </button>
+                  ))}
                 </div>
 
-                {/* Percentage Quick Buttons */}
-                <div className="grid grid-cols-4 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setWithdrawAmount(Math.max(120, Math.floor(balance * 0.25)).toString())}
-                    className="py-2 bg-neutral-100 hover:bg-red-50 hover:text-red-600 rounded-xl text-xs font-bold transition text-neutral-700"
-                  >
-                    25%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWithdrawAmount(Math.max(120, Math.floor(balance * 0.50)).toString())}
-                    className="py-2 bg-neutral-100 hover:bg-red-50 hover:text-red-600 rounded-xl text-xs font-bold transition text-neutral-700"
-                  >
-                    50%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWithdrawAmount(Math.max(120, Math.floor(balance * 0.75)).toString())}
-                    className="py-2 bg-neutral-100 hover:bg-red-50 hover:text-red-600 rounded-xl text-xs font-bold transition text-neutral-700"
-                  >
-                    75%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWithdrawAmount(Math.floor(balance).toString())}
-                    className="py-2 bg-red-600 text-white rounded-xl text-xs font-bold transition shadow"
-                  >
-                    Max
-                  </button>
-                </div>
-
-                {/* Calculation Summary */}
                 <div className="bg-neutral-50 p-3.5 rounded-xl space-y-2 text-xs border border-neutral-200">
                   <div className="flex justify-between">
                     <span className="text-neutral-500">Withdraw amount</span>
                     <span className="font-bold text-neutral-800">₹{parsedWithdrawAmt.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-neutral-500">Fee</span>
-                    <span className="font-bold text-red-600">- 10%</span>
+                    <span className="text-neutral-500">Fee (10%)</span>
+                    <span className="font-bold text-[#e50914]">- 10%</span>
                   </div>
                   <div className="pt-2 border-t border-neutral-200 flex justify-between text-sm">
                     <span className="font-bold text-neutral-700">You receive</span>
@@ -1091,442 +2679,1189 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Withdrawal Instructions */}
-              <div className="bg-white p-4 rounded-2xl shadow-md border border-red-100 space-y-3">
-                <h3 className="font-bold text-xs text-neutral-800 flex items-center space-x-1.5 uppercase tracking-wide">
-                  <span className="w-2 h-2 rounded-full bg-red-600"></span>
-                  <span>Withdrawal instructions</span>
-                </h3>
-
-                <div className="space-y-2.5 text-xs text-neutral-600">
-                  <div className="flex items-start space-x-2.5">
-                    <span className="w-5 h-5 rounded-full bg-red-100 text-red-600 flex items-center justify-center font-bold text-[10px] flex-shrink-0">1</span>
-                    <p>Minimum withdrawal amount is <strong className="text-neutral-800">₹120</strong>.</p>
-                  </div>
-                  <div className="flex items-start space-x-2.5">
-                    <span className="w-5 h-5 rounded-full bg-red-100 text-red-600 flex items-center justify-center font-bold text-[10px] flex-shrink-0">2</span>
-                    <p>A <strong className="text-neutral-800">10.00% service tax</strong> is deducted from every transaction.</p>
-                  </div>
-                  <div className="flex items-start space-x-2.5">
-                    <span className="w-5 h-5 rounded-full bg-red-100 text-red-600 flex items-center justify-center font-bold text-[10px] flex-shrink-0">3</span>
-                    <p>Withdrawal time: <strong className="text-neutral-800">06:00 - 19:00</strong>.</p>
-                  </div>
-                  <div className="flex items-start space-x-2.5">
-                    <span className="w-5 h-5 rounded-full bg-red-100 text-red-600 flex items-center justify-center font-bold text-[10px] flex-shrink-0">4</span>
-                    <p>Funds usually arrive within <strong className="text-neutral-800">30 minutes (max 24 hours)</strong>.</p>
-                  </div>
-                  <div className="flex items-start space-x-2.5">
-                    <span className="w-5 h-5 rounded-full bg-red-100 text-red-600 flex items-center justify-center font-bold text-[10px] flex-shrink-0">5</span>
-                    <p>Ensure your bank details are correct to avoid failed payments.</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Continue Button */}
               <button
                 type="button"
                 onClick={handleWithdrawSubmit}
-                className="w-full bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white py-4 rounded-2xl font-black shadow-xl text-base transition active:scale-98 tracking-wide"
+                className="w-full bg-gradient-to-r from-[#e50914] to-red-600 hover:from-red-700 text-white py-4 rounded-2xl font-black shadow-xl text-base transition active:scale-98"
               >
                 Continue ₹{parsedWithdrawAmt.toLocaleString()}
               </button>
-
             </div>
-          )}
+          </div>
+        )}
 
-          {/* INCOME TAB */}
-          {activeTab === 'income' && (
-            <div className="space-y-4">
-              <div className="bg-white p-4 rounded-2xl shadow-md border border-red-100 flex items-center justify-between">
-                <div>
-                  <h2 className="font-bold text-base text-neutral-800">My Active Investments</h2>
-                  <p className="text-xs text-neutral-500">Collect your daily returns every 24 hours</p>
-                </div>
-                <div className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-bold">
-                  {activeInvestments.filter(i => i.status === 'active').length} Active
-                </div>
-              </div>
+        {/* BANK CARD MANAGEMENT SUBPAGE */}
+        {subPage === 'bank' && (
+          <div className="flex-1 bg-[#fff5f5] flex flex-col">
+            <div className="bg-gradient-to-r from-[#e50914] to-red-600 text-white pt-5 pb-6 px-4 rounded-b-[32px] shadow-lg flex items-center justify-between">
+              <button 
+                onClick={() => setSubPage(bankNavOrigin === 'withdraw' ? 'withdraw' : 'main')}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center text-white"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h1 className="text-lg font-black tracking-wide">Manage Bank Card</h1>
+              <div className="w-9"></div>
+            </div>
 
-              {activeInvestments.length === 0 ? (
-                <div className="text-center py-12 bg-white rounded-2xl shadow p-6">
-                  <Clock className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
-                  <p className="text-neutral-600 font-medium">No active investments found.</p>
-                  <p className="text-xs text-neutral-400 mt-1">Deposit via AirPay QR and buy a VIP plan to start earning!</p>
-                  <button 
-                    onClick={() => setActiveTab('deposit')}
-                    className="mt-4 bg-red-600 text-white px-6 py-2 rounded-xl text-sm font-bold shadow"
-                  >
-                    Deposit Now
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {activeInvestments.map((inv) => (
-                    <div key={inv.id} className="bg-white rounded-2xl p-4 shadow-md border border-red-100">
-                      <div className="flex justify-between items-start mb-2">
-                        <div>
-                          <h3 className="font-bold text-sm text-neutral-800">{inv.planName}</h3>
-                          <p className="text-xs text-neutral-400">Purchased: {inv.purchaseDate}</p>
-                        </div>
-                        <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${inv.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-200 text-neutral-600'}`}>
-                          {inv.status === 'active' ? 'Running' : 'Completed'}
-                        </span>
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto">
+              {isBankLinked && accountNumber && (
+                <div className="bg-gradient-to-br from-neutral-900 via-neutral-800 to-neutral-900 text-white p-4.5 rounded-3xl shadow-xl border border-neutral-700 space-y-3">
+                  <div className="flex justify-between items-start">
+                    <div className="flex items-center space-x-2.5">
+                      <div className="w-10 h-10 rounded-2xl bg-red-600/20 text-[#e50914] border border-red-500/30 flex items-center justify-center shadow-inner">
+                        <Building2 className="w-5 h-5 text-red-500" />
                       </div>
-
-                      <div className="grid grid-cols-3 gap-2 bg-red-50 p-3 rounded-xl my-3 text-center">
-                        <div>
-                          <p className="text-[10px] text-neutral-500 uppercase">Invested</p>
-                          <p className="font-bold text-sm text-neutral-800">₹{inv.price}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-neutral-500 uppercase">Daily Profit</p>
-                          <p className="font-bold text-sm text-emerald-600">₹{inv.daily.toLocaleString()}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-neutral-500 uppercase">Remaining</p>
-                          <p className="font-bold text-sm text-red-600">{inv.daysRemaining} / {inv.totalDays} Days</p>
-                        </div>
+                      <div>
+                        <h4 className="font-black text-sm text-white tracking-wide">{bankName || 'Linked Bank'}</h4>
+                        <p className="text-[10px] text-neutral-400 font-mono">IFSC: {ifscCode}</p>
                       </div>
-
-                      {inv.status === 'active' && (
-                        <button
-                          onClick={() => handleCollectDaily(inv)}
-                          className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-bold text-sm shadow flex items-center justify-center space-x-2 transition"
-                        >
-                          <Zap className="w-4 h-4" />
-                          <span>Collect Daily Profit (₹{inv.daily.toLocaleString()})</span>
-                        </button>
-                      )}
                     </div>
-                  ))}
+                    <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-2.5 py-0.5 rounded-full text-[10px] font-black flex items-center space-x-1">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Active</span>
+                    </span>
+                  </div>
+
+                  <div className="pt-2">
+                    <p className="text-[10px] text-neutral-400 uppercase tracking-widest font-semibold">Account Number</p>
+                    <p className="font-mono font-black text-lg text-amber-300 tracking-wider">
+                      •••• •••• {accountNumber.slice(-4)}
+                    </p>
+                  </div>
+
+                  <div className="flex justify-between items-end border-t border-neutral-700/80 pt-2.5">
+                    <div>
+                      <p className="text-[10px] text-neutral-400 uppercase">Card Holder</p>
+                      <p className="font-bold text-xs text-neutral-100">{accountHolder}</p>
+                    </div>
+                    <div className="flex space-x-2">
+                      <button
+                        type="button"
+                        onClick={handleRemoveBankAccount}
+                        className="bg-red-950/80 hover:bg-red-900 text-red-300 border border-red-700/60 px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 transition shadow-sm active:scale-95"
+                        title="Remove Bank Account"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                        <span>Remove</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenBlankBankForm}
+                        className="bg-[#e50914] hover:bg-red-700 text-white px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 shadow transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Blank</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* TASK TAB */}
-          {activeTab === 'task' && (
-            <div className="space-y-4">
-              <div className="bg-gradient-to-r from-red-600 to-rose-700 text-white p-5 rounded-2xl shadow-lg">
-                <h2 className="text-lg font-black mb-1">AirPay Reward Center</h2>
-                <p className="text-xs text-red-100">Check in every day to claim free cash bonuses directly to your player balance.</p>
-              </div>
-
-              {/* Check-in Card */}
-              <div className="bg-white p-5 rounded-2xl shadow-md border border-red-100 flex items-center justify-between">
-                <div className="flex items-center space-x-4">
-                  <div className="w-12 h-12 bg-red-100 text-red-600 rounded-2xl flex items-center justify-center font-bold text-xl shadow-inner">
-                    🎁
+              <div className="bg-white p-5 rounded-3xl shadow-lg border border-red-100 space-y-4">
+                <div className="flex items-center space-x-3 pb-3 border-b border-neutral-100">
+                  <div className="w-12 h-12 bg-red-100 text-[#e50914] rounded-2xl flex items-center justify-center">
+                    <Building2 className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-neutral-800">Daily Attendance Check-in</h3>
-                    <p className="text-xs text-neutral-500">Claim ₹50 free bonus instantly</p>
+                    <h3 className="font-black text-base text-neutral-900">
+                      {isBankLinked && accountNumber ? 'Edit / Update Bank Account' : 'Add Blank Bank Account'}
+                    </h3>
+                    <p className="text-xs text-neutral-500">Ensure details match your bank passbook for fast payouts.</p>
                   </div>
                 </div>
-                <button
-                  onClick={handleDailyCheckIn}
-                  disabled={checkedInToday}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold shadow ${checkedInToday ? 'bg-neutral-200 text-neutral-500 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700 text-white'}`}
-                >
-                  {checkedInToday ? 'Claimed ✓' : 'Claim ₹50'}
-                </button>
-              </div>
 
-              {/* Lucky Spin Box */}
-              <div className="bg-white p-5 rounded-2xl shadow-md border border-red-100 text-center">
-                <div className="w-16 h-16 bg-gradient-to-br from-amber-400 to-orange-500 text-white rounded-full flex items-center justify-center text-2xl mx-auto mb-3 shadow-lg animate-spin" style={{ animationDuration: '10s' }}>
-                  🎡
-                </div>
-                <h3 className="font-bold text-base text-neutral-800">AirPay Lucky Wheel</h3>
-                <p className="text-xs text-neutral-500 mb-4">Spin to win up to ₹5,000 cash reward</p>
-                <button 
-                  onClick={() => showNotification('Congratulations! You won ₹100 bonus from AirPay Lucky Spin!')}
-                  className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white py-3 rounded-xl font-bold shadow"
-                >
-                  Spin Now 🎯
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* TEAM TAB */}
-          {activeTab === 'team' && (
-            <div className="space-y-4">
-              <div className="bg-white p-5 rounded-2xl shadow-md border border-red-100">
-                <h2 className="font-bold text-base text-neutral-800 mb-1">Invite Players & Earn Commission</h2>
-                <p className="text-xs text-neutral-500 mb-4">Get up to 30% commission across 3 referral levels when your friends deposit via AirPay QR.</p>
-
-                <div className="bg-red-50 p-3.5 rounded-xl border border-red-200 flex items-center justify-between mb-4">
-                  <div className="truncate mr-2">
-                    <p className="text-[10px] text-neutral-500 uppercase font-semibold">Your Referral Link</p>
-                    <p className="text-xs font-mono font-bold text-red-600 truncate">https://kitkat-airpay.app/register?ref=736762</p>
-                  </div>
-                  <button
-                    onClick={copyReferralLink}
-                    className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-1 shadow flex-shrink-0"
-                  >
-                    {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedLink ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 text-center">
-                  <div className="bg-red-50 p-3 rounded-xl">
-                    <p className="text-[10px] text-neutral-500 uppercase font-semibold">Level 1 (30%)</p>
-                    <p className="font-black text-red-600 text-base">₹1,450</p>
-                  </div>
-                  <div className="bg-red-50 p-3 rounded-xl">
-                    <p className="text-[10px] text-neutral-500 uppercase font-semibold">Level 2 (5%)</p>
-                    <p className="font-black text-red-600 text-base">₹320</p>
-                  </div>
-                  <div className="bg-red-50 p-3 rounded-xl">
-                    <p className="text-[10px] text-neutral-500 uppercase font-semibold">Level 3 (2%)</p>
-                    <p className="font-black text-red-600 text-base">₹85</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl shadow-md border border-red-100">
-                <h3 className="font-bold text-sm text-neutral-800 mb-3">Player Storage & VIP Status</h3>
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between py-2 border-b border-neutral-100">
-                    <span className="text-neutral-500">Current VIP Status</span>
-                    <span className="font-bold text-amber-600">VIP {currentVipLevel} {currentVipLevel > 0 ? '(Withdrawals Unlocked ✓)' : '(Locked 🔒)'}</span>
-                  </div>
-                  <div className="flex justify-between py-2 border-b border-neutral-100">
-                    <span className="text-neutral-500">Cloud Storage Sync</span>
-                    <span className="font-bold text-emerald-600">Active (Firestore DB)</span>
-                  </div>
-                  <div className="flex justify-between py-2">
-                    <span className="text-neutral-500">AirPay Gateway Status</span>
-                    <span className="font-bold text-red-600">Online & Secure</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* PROFILE TAB */}
-          {activeTab === 'profile' && (
-            <div className="space-y-4">
-              {/* User Profile Card */}
-              <div className="bg-gradient-to-r from-red-600 to-rose-700 text-white p-5 rounded-2xl shadow-lg flex items-center space-x-4">
-                <div className="w-16 h-16 bg-white text-red-600 rounded-full flex items-center justify-center text-3xl font-black shadow-inner">
-                  🍫
-                </div>
+                {/* Quick Popular Bank Chips */}
                 <div>
-                  <h2 className="font-bold text-lg">+91 {phoneNumber}</h2>
-                  <p className="text-xs text-red-100">Player ID: #736762</p>
-                  <span className="inline-block mt-1 bg-amber-400 text-neutral-900 text-[10px] font-black px-2 py-0.5 rounded-full uppercase shadow">
-                    VIP {currentVipLevel} AirPay Player
-                  </span>
+                  <label className="block text-[11px] font-bold text-neutral-500 mb-1.5 uppercase">Quick Select Bank</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { name: 'State Bank of India', ifsc: 'SBIN' },
+                      { name: 'HDFC Bank', ifsc: 'HDFC' },
+                      { name: 'ICICI Bank', ifsc: 'ICIC' },
+                      { name: 'Punjab National Bank', ifsc: 'PUNB' },
+                      { name: 'Bank of Baroda', ifsc: 'BARB' },
+                      { name: 'Axis Bank', ifsc: 'UTIB' },
+                      { name: 'Paytm Payments Bank', ifsc: 'PYTM' },
+                      { name: 'Canara Bank', ifsc: 'CNRB' }
+                    ].map((b) => (
+                      <button
+                        key={b.name}
+                        type="button"
+                        onClick={() => {
+                          setBankName(b.name);
+                          if (!ifscCode || ifscCode.length < 4) {
+                            setIfscCode(b.ifsc + '0000000');
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition border ${
+                          bankName === b.name
+                            ? 'bg-[#e50914] text-white border-[#e50914] shadow-sm'
+                            : 'bg-red-50 text-neutral-700 border-red-100 hover:bg-red-100'
+                        }`}
+                      >
+                        {b.name.replace(' Bank', '').replace(' Payments', '')}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              {/* Financial Quick Stats */}
-              <div className="bg-white p-4 rounded-2xl shadow-md border border-red-100 grid grid-cols-2 gap-4 text-center">
-                <div className="p-3 bg-red-50 rounded-xl">
-                  <p className="text-xs text-neutral-500">Total Recharged</p>
-                  <p className="font-bold text-base text-emerald-600">₹{totalRecharged.toLocaleString()}</p>
-                </div>
-                <div className="p-3 bg-red-50 rounded-xl">
-                  <p className="text-xs text-neutral-500">Total Withdrawn</p>
-                  <p className="font-bold text-base text-red-600">₹{totalWithdrawn.toLocaleString()}</p>
-                </div>
-              </div>
-
-              {/* Menu Options */}
-              <div className="bg-white rounded-2xl shadow-md border border-red-100 overflow-hidden">
-                <button 
-                  onClick={() => setShowRecordsModal(true)}
-                  className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-sm font-medium"
-                >
-                  <div className="flex items-center space-x-3">
-                    <FileText className="w-5 h-5 text-red-600" />
-                    <span>Player Transaction Records</span>
+                <form onSubmit={handleSaveBankAccount} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 mb-1">Bank Name</label>
+                    <input
+                      type="text"
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                      placeholder="e.g. State Bank of India, HDFC Bank, PNB"
+                      className="w-full px-4 py-3 rounded-2xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-bold text-sm text-neutral-900 bg-neutral-50/50"
+                      required
+                    />
                   </div>
-                  <ChevronRight className="w-4 h-4 text-neutral-400" />
-                </button>
 
-                <button 
-                  onClick={() => setActiveTab('deposit')}
-                  className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-sm font-medium"
-                >
-                  <div className="flex items-center space-x-3">
-                    <ArrowDownCircle className="w-5 h-5 text-emerald-600" />
-                    <span>AirPay QR Deposit (Open Page)</span>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 mb-1">Account Holder Full Name</label>
+                    <input
+                      type="text"
+                      value={accountHolder}
+                      onChange={(e) => setAccountHolder(e.target.value)}
+                      placeholder="e.g. RAHUL SHARMA"
+                      className="w-full px-4 py-3 rounded-2xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-bold text-sm text-neutral-900 bg-neutral-50/50"
+                      required
+                    />
                   </div>
-                  <ChevronRight className="w-4 h-4 text-neutral-400" />
-                </button>
 
-                <button 
-                  onClick={handleOpenWithdrawTab}
-                  className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-sm font-medium"
-                >
-                  <div className="flex items-center space-x-3">
-                    <ArrowUpCircle className="w-5 h-5 text-red-600" />
-                    <span>Withdraw Earnings via AirPay {currentVipLevel === 0 && '🔒'}</span>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 mb-1">Bank Account Number</label>
+                    <input
+                      type="text"
+                      value={accountNumber}
+                      onChange={(e) => setAccountNumber(e.target.value.replace(/\s+/g, ''))}
+                      placeholder="Enter 9 to 18 digits account number"
+                      className="w-full px-4 py-3 rounded-2xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-mono font-bold text-sm text-neutral-900 bg-neutral-50/50"
+                      required
+                    />
                   </div>
-                  <ChevronRight className="w-4 h-4 text-neutral-400" />
-                </button>
 
-                <button 
-                  onClick={() => showNotification(`Bank account bound: SBIN0013648 (+91 ${phoneNumber})`)}
-                  className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-sm font-medium"
-                >
-                  <div className="flex items-center space-x-3">
-                    <Wallet className="w-5 h-5 text-amber-600" />
-                    <span>Bank Card & AirPay UPI Settings</span>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 mb-1">Confirm Bank Account Number</label>
+                    <input
+                      type="text"
+                      value={confirmAccountNumber}
+                      onChange={(e) => setConfirmAccountNumber(e.target.value.replace(/\s+/g, ''))}
+                      placeholder="Re-enter bank account number"
+                      className="w-full px-4 py-3 rounded-2xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-mono font-bold text-sm text-neutral-900 bg-neutral-50/50"
+                      required
+                    />
                   </div>
-                  <ChevronRight className="w-4 h-4 text-neutral-400" />
-                </button>
 
-                <button 
-                  onClick={handleLogout}
-                  className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition text-sm font-medium text-red-600"
-                >
-                  <div className="flex items-center space-x-3">
-                    <Lock className="w-5 h-5 text-red-600" />
-                    <span>Logout from Wallet</span>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 mb-1">IFSC Code</label>
+                    <input
+                      type="text"
+                      maxLength={11}
+                      value={ifscCode}
+                      onChange={(e) => setIfscCode(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                      placeholder="e.g. SBIN0013648"
+                      className="w-full px-4 py-3 rounded-2xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-[#e50914] font-mono font-bold text-sm text-neutral-900 bg-neutral-50/50 uppercase"
+                      required
+                    />
                   </div>
-                  <ChevronRight className="w-4 h-4 text-red-400" />
-                </button>
+
+                  <button
+                    type="submit"
+                    className="w-full bg-gradient-to-r from-[#e50914] to-red-600 hover:from-red-700 text-white py-4 rounded-2xl font-black shadow-xl text-base transition active:scale-98 mt-2"
+                  >
+                    Save & Bind Bank Card
+                  </button>
+                </form>
               </div>
             </div>
-          )}
-
-        </div>
-
-        {/* Floating Game Button (Matching user screenshots bottom right) */}
-        <button
-          onClick={() => setShowGameModal(true)}
-          className="absolute bottom-16 right-4 z-40 w-14 h-14 rounded-2xl overflow-hidden shadow-2xl border-2 border-amber-400 bg-neutral-900 transform hover:scale-110 transition active:scale-95 animate-bounce"
-          title="Play KitKat Runner Game"
-        >
-          <img 
-            src="/assets/aistudio/003ce84b-7aa8-4977-bc03-0b952755aa23_ab901efd.jpeg" 
-            alt="Game Icon" 
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
-            <span className="text-[10px] font-black text-white bg-red-600 px-1 rounded">PLAY</span>
           </div>
-        </button>
+        )}
 
-        {/* BOTTOM NAVIGATION BAR */}
-        <div className="absolute bottom-0 left-0 right-0 bg-white border-t border-red-100 py-2 px-4 flex justify-between items-center shadow-2xl z-40">
-          <button 
-            onClick={() => setActiveTab('home')}
-            className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'home' ? 'text-red-600 font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
-          >
-            <Home className="w-5 h-5" />
-            <span className="text-[10px]">Home</span>
-          </button>
-
-          <button 
-            onClick={() => setActiveTab('income')}
-            className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'income' ? 'text-red-600 font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
-          >
-            <TrendingUp className="w-5 h-5" />
-            <span className="text-[10px]">Income</span>
-          </button>
-
-          <button 
-            onClick={() => setActiveTab('deposit')}
-            className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'deposit' ? 'text-red-600 font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
-          >
-            <div className="w-8 h-8 rounded-full bg-red-600 text-white flex items-center justify-center -mt-3 shadow-lg">
-              <QrCode className="w-4 h-4" />
+        {/* TEAM ACTIVITY REWARD SUBPAGE */}
+        {subPage === 'team-activity' && (
+          <div className="flex-1 bg-[#fff5f5] flex flex-col">
+            <div className="bg-gradient-to-r from-[#e50914] to-red-600 text-white pt-5 pb-6 px-4 rounded-b-[32px] shadow-lg flex items-center justify-between">
+              <button 
+                onClick={() => setSubPage('main')}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center text-white"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h1 className="text-lg font-black tracking-wide">Activity Reward</h1>
+              <div className="w-9"></div>
             </div>
-            <span className="text-[10px] font-bold text-red-600">Deposit</span>
-          </button>
 
-          <button 
-            onClick={() => setActiveTab('task')}
-            className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'task' ? 'text-red-600 font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
-          >
-            <Gift className="w-5 h-5" />
-            <span className="text-[10px]">Task</span>
-          </button>
-
-          <button 
-            onClick={() => setActiveTab('profile')}
-            className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'profile' ? 'text-red-600 font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
-          >
-            <User className="w-5 h-5" />
-            <span className="text-[10px]">Profile</span>
-          </button>
-        </div>
-
-        {/* MODALS */}
-
-        {/* ACCOUNT RECORDS MODAL */}
-        {showRecordsModal && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md h-[85vh] rounded-3xl p-6 shadow-2xl relative flex flex-col animate-in fade-in zoom-in duration-200">
-              <div className="flex justify-between items-center mb-4 pb-3 border-b border-neutral-100">
-                <h3 className="font-extrabold text-lg text-neutral-900 flex items-center space-x-2">
-                  <FileText className="w-5 h-5 text-red-600" />
-                  <span>Cloud Storage Records</span>
-                </h3>
-                <button 
-                  onClick={() => setShowRecordsModal(false)}
-                  className="text-neutral-400 hover:text-neutral-700 bg-neutral-100 p-1.5 rounded-full"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-                {transactions.length === 0 ? (
-                  <div className="text-center py-12 text-neutral-400 text-sm">
-                    No transactions recorded yet in cloud.
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto">
+              <div className="bg-white p-4 rounded-3xl shadow-lg border border-red-100 text-center space-y-3">
+                <div className="flex justify-center space-x-2">
+                  <span className="text-2xl">🎁</span>
+                  <h2 className="text-lg font-black text-neutral-900">Team Activity</h2>
+                  <span className="text-2xl">🎁</span>
+                </div>
+                <div className="bg-amber-400 text-neutral-900 py-1.5 px-4 rounded-full inline-block font-black text-xs shadow">
+                  ★ REWARD ★
+                </div>
+                
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-neutral-100">
+                  <div className="bg-red-50 p-2.5 rounded-xl">
+                    <p className="text-[10px] text-neutral-500 font-bold uppercase">Active Members</p>
+                    <p className="text-lg font-black text-neutral-900">0</p>
                   </div>
-                ) : (
-                  transactions.map((tx) => (
-                    <div key={tx.id} className="bg-neutral-50 p-4 rounded-2xl border border-neutral-200">
-                      <div className="flex justify-between items-center mb-1">
-                        <span className="font-bold text-xs uppercase tracking-wider text-neutral-700 flex items-center space-x-1">
-                          <span className={`w-2 h-2 rounded-full ${tx.type === 'withdraw' ? 'bg-red-500' : tx.type === 'recharge' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-                          <span>{tx.type.toUpperCase()}</span>
-                        </span>
-                        <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold">
-                          PAID SUCCESSFUL
-                        </span>
-                      </div>
-                      
-                      <div className="flex justify-between items-baseline my-2">
-                        <span className="text-xs text-neutral-500">{tx.date}</span>
-                        <span className={`text-base font-black ${tx.type === 'withdraw' ? 'text-red-600' : 'text-emerald-600'}`}>
-                          {tx.type === 'withdraw' ? '-' : '+'}₹{tx.amount.toLocaleString()}
-                        </span>
-                      </div>
-
-                      <div className="text-[11px] text-neutral-400 pt-2 border-t border-neutral-200 flex justify-between">
-                        <span>Ref: {tx.refNo}</span>
-                        <span className="font-medium text-neutral-600">{tx.bankName || 'AirPay Cloud'}</span>
-                      </div>
-                    </div>
-                  ))
-                )}
+                  <div className="bg-red-50 p-2.5 rounded-xl">
+                    <p className="text-[10px] text-neutral-500 font-bold uppercase">To Claim</p>
+                    <p className="text-lg font-black text-[#e50914]">₹0</p>
+                  </div>
+                  <div className="bg-red-50 p-2.5 rounded-xl">
+                    <p className="text-[10px] text-neutral-500 font-bold uppercase">Resets In</p>
+                    <p className="text-xs font-black text-neutral-800 pt-1">01:29:18</p>
+                  </div>
+                </div>
               </div>
 
-              <div className="pt-3 border-t border-neutral-100 text-center">
+              {/* Milestones */}
+              <div className="space-y-3">
+                <h3 className="font-black text-sm text-neutral-800 px-1">Reward Milestones</h3>
+                {[
+                  { users: 10, reward: 1000 },
+                  { users: 25, reward: 1500 },
+                  { users: 50, reward: 3000 },
+                  { users: 100, reward: 5000 },
+                  { users: 200, reward: 10000 },
+                  { users: 500, reward: 25000 },
+                ].map((m, idx) => (
+                  <div key={idx} className="bg-white rounded-2xl shadow-md border border-red-100 overflow-hidden flex justify-between items-center">
+                    <div className="p-4 flex-1">
+                      <p className="font-extrabold text-sm text-neutral-900">First {m.users} Users Active</p>
+                      <p className="text-[11px] text-neutral-400 font-medium">0 / {m.users} · {m.users} more needed</p>
+                    </div>
+                    <div className="bg-gradient-to-r from-red-600 to-[#e50914] text-white p-4 w-32 text-center flex flex-col justify-center">
+                      <span className="text-[10px] uppercase font-bold opacity-80">Reward</span>
+                      <span className="font-black text-base">₹{m.reward.toLocaleString()}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SECURITY SUBPAGE */}
+        {subPage === 'security' && (
+          <div className="flex-1 bg-[#fff5f5] flex flex-col">
+            <div className="bg-gradient-to-r from-[#e50914] to-red-600 text-white pt-5 pb-6 px-4 rounded-b-[32px] shadow-lg flex items-center justify-between">
+              <button 
+                onClick={() => setSubPage('main')}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center text-white"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h1 className="text-lg font-black tracking-wide">Security</h1>
+              <div className="w-9"></div>
+            </div>
+
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto">
+              <div className="bg-white p-5 rounded-3xl shadow-lg border border-red-100 space-y-4">
+                <div className="flex items-center space-x-3">
+                  <div className="w-12 h-12 bg-red-100 text-[#e50914] rounded-2xl flex items-center justify-center">
+                    <Lock className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-base text-neutral-900">Login Password</h3>
+                    <p className="text-xs text-neutral-500">Secure your mobile login credentials.</p>
+                  </div>
+                </div>
+                <div className="bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-xl text-xs font-bold inline-block">
+                  ✓ Active & Secured
+                </div>
+
                 <button
-                  onClick={() => setShowRecordsModal(false)}
-                  className="w-full bg-neutral-900 text-white py-3 rounded-xl font-bold text-sm shadow"
+                  onClick={() => showNotification('Password update modal active')}
+                  className="w-full bg-[#e50914] text-white py-3.5 rounded-xl font-bold text-sm shadow"
                 >
-                  Close Records
+                  Change Password
                 </button>
               </div>
             </div>
           </div>
         )}
 
+        {/* RECORDS SUBPAGE */}
+        {subPage === 'records' && (
+          <div className="flex-1 bg-[#fff5f5] flex flex-col">
+            <div className="bg-gradient-to-r from-[#e50914] to-red-600 text-white pt-5 pb-6 px-4 rounded-b-[32px] shadow-lg flex items-center justify-between">
+              <button 
+                onClick={() => setSubPage('main')}
+                className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center text-white"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h1 className="text-lg font-black tracking-wide">Account Record</h1>
+              <div className="w-9"></div>
+            </div>
+
+            <div className="p-4 space-y-3 flex-1 overflow-y-auto">
+              {transactions.length === 0 ? (
+                <div className="text-center py-20 text-neutral-400 text-sm font-medium">
+                  No transaction records found.
+                </div>
+              ) : (
+                transactions.map((tx) => (
+                  <div key={tx.id} className="bg-white p-4 rounded-2xl shadow-md border border-red-100 flex justify-between items-center">
+                    <div>
+                      <p className="font-extrabold text-sm text-neutral-900 capitalize">{tx.type} ({tx.refNo})</p>
+                      <p className="text-xs text-neutral-400">{tx.date}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`text-base font-black ${tx.type === 'withdraw' ? 'text-[#e50914]' : 'text-emerald-600'}`}>
+                        {tx.type === 'withdraw' ? '-' : '+'}₹{tx.amount.toLocaleString()}
+                      </p>
+                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold">
+                        Success
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* MAIN TABS (Home, Income, Task/Wheel, Team, Profile) */}
+        {subPage === 'main' && (
+          <>
+            {/* Top Header for Home / Income / Task / Team / Profile */}
+            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-28 max-w-xl mx-auto w-full">
+
+              {/* HOME TAB */}
+              {activeTab === 'home' && (
+                <div className="space-y-4">
+                  {/* Banner Carousel with 2 Nestle KitKat Thumbnails & Auto Move */}
+                  <div className="p-1 bg-white border border-red-200/90 rounded-[28px] shadow-sm">
+                    <div 
+                      className="w-full h-48 sm:h-56 bg-black rounded-[24px] overflow-hidden relative shadow-inner select-none cursor-pointer group"
+                      onTouchStart={handleBannerTouchStart}
+                      onTouchEnd={handleBannerTouchEnd}
+                    >
+                      {/* Carousel Strip with Smooth Auto-Move Transition */}
+                      <div 
+                        className="flex w-full h-full transition-transform duration-700 ease-in-out"
+                        style={{ transform: `translateX(-${currentBannerIndex * 100}%)` }}
+                      >
+                        {/* Slide 1: Nestle KitKat Delivery Truck & Full Product Line */}
+                        <div className="w-full h-full flex-shrink-0 relative">
+                          <img 
+                            src="/assets/aistudio/IMG_5023_8dfeb50e.jpeg" 
+                            alt="Nestle KitKat Official Delivery & Factory" 
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+
+                        {/* Slide 2: Nestle KitKat Chocolate Factory Production Line */}
+                        <div className="w-full h-full flex-shrink-0 relative">
+                          <img 
+                            src="/assets/aistudio/IMG_5025_5d1e1065.jpeg" 
+                            alt="Nestle KitKat Chocolate Factory Line" 
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Left Navigation Arrow */}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); prevBanner(); }}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center backdrop-blur-xs transition active:scale-90 z-20 shadow-md"
+                        title="Previous Banner"
+                      >
+                        <ChevronLeft className="w-5 h-5 text-white" />
+                      </button>
+
+                      {/* Right Navigation Arrow */}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); nextBanner(); }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center backdrop-blur-xs transition active:scale-90 z-20 shadow-md"
+                        title="Next Banner"
+                      >
+                        <ChevronRight className="w-5 h-5 text-white" />
+                      </button>
+
+                      {/* Auto-Move Pill & Dot Indicators */}
+                      <div className="absolute bottom-2.5 left-0 right-0 flex justify-center items-center space-x-1.5 z-20">
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setCurrentBannerIndex(0); }}
+                          className={`h-2 rounded-full transition-all duration-300 ${
+                            currentBannerIndex === 0 
+                              ? 'w-7 bg-white shadow-lg' 
+                              : 'w-2 bg-white/60 hover:bg-white'
+                          }`}
+                          title="Slide 1: KitKat Delivery Fleet"
+                        />
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setCurrentBannerIndex(1); }}
+                          className={`h-2 rounded-full transition-all duration-300 ${
+                            currentBannerIndex === 1 
+                              ? 'w-7 bg-white shadow-lg' 
+                              : 'w-2 bg-white/60 hover:bg-white'
+                          }`}
+                          title="Slide 2: KitKat Production Line"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4 Quick Action Buttons matching IMG_4799 */}
+                  <div className="grid grid-cols-4 gap-2.5">
+                    <button
+                      onClick={() => setSubPage('recharge')}
+                      className="bg-white p-2.5 rounded-2xl shadow-sm border border-red-100 flex flex-col items-center justify-center space-y-1.5 hover:bg-red-50 transition active:scale-95"
+                    >
+                      <div className="w-11 h-11 rounded-2xl bg-red-50 text-[#e50914] flex items-center justify-center border border-red-100/60 shadow-inner">
+                        <ArrowDownCircle className="w-5 h-5 text-[#e50914]" />
+                      </div>
+                      <span className="text-xs font-black text-neutral-800">Recharge</span>
+                    </button>
+                    <button
+                      onClick={() => setSubPage('withdraw')}
+                      className="bg-white p-2.5 rounded-2xl shadow-sm border border-red-100 flex flex-col items-center justify-center space-y-1.5 hover:bg-red-50 transition active:scale-95"
+                    >
+                      <div className="w-11 h-11 rounded-2xl bg-red-50 text-[#e50914] flex items-center justify-center border border-red-100/60 shadow-inner">
+                        <ArrowUpCircle className="w-5 h-5 text-[#e50914]" />
+                      </div>
+                      <span className="text-xs font-black text-neutral-800">Withdraw</span>
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('team')}
+                      className="bg-white p-2.5 rounded-2xl shadow-sm border border-red-100 flex flex-col items-center justify-center space-y-1.5 hover:bg-red-50 transition active:scale-95"
+                    >
+                      <div className="w-11 h-11 rounded-2xl bg-red-50 text-[#e50914] flex items-center justify-center border border-red-100/60 shadow-inner">
+                        <Share2 className="w-5 h-5 text-[#e50914]" />
+                      </div>
+                      <span className="text-xs font-black text-neutral-800">Invite</span>
+                    </button>
+                    <a
+                      href="https://t.me/kitkat134"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-white p-2.5 rounded-2xl shadow-sm border border-red-100 flex flex-col items-center justify-center space-y-1.5 hover:bg-red-50 transition active:scale-95"
+                    >
+                      <div className="w-11 h-11 rounded-2xl bg-red-50 text-[#e50914] flex items-center justify-center border border-red-100/60 shadow-inner">
+                        <Headphones className="w-5 h-5 text-[#e50914]" />
+                      </div>
+                      <span className="text-xs font-black text-neutral-800">Online</span>
+                    </a>
+                  </div>
+
+                  {/* Plan SubTabs matching IMG_4799 */}
+                  <div className="flex bg-[#fee2e2] p-1.5 rounded-2xl shadow-inner">
+                    <button
+                      onClick={() => setPlanSubTab('normal')}
+                      className={`flex-1 py-2.5 text-xs font-black rounded-xl transition ${planSubTab === 'normal' ? 'bg-[#e50914] text-white shadow-md' : 'text-neutral-700 font-bold'}`}
+                    >
+                      Normal Plan
+                    </button>
+                    <button
+                      onClick={() => setPlanSubTab('vip')}
+                      className={`flex-1 py-2.5 text-xs font-black rounded-xl transition ${planSubTab === 'vip' ? 'bg-[#e50914] text-white shadow-md' : 'text-neutral-700 font-bold'}`}
+                    >
+                      Vip Plan
+                    </button>
+                  </div>
+
+                  {/* Plan Cards matching IMG_5079_b4b70bc9.png Same-to-Same */}
+                  <div className="space-y-4">
+                    {plans.filter(p => p.category === planSubTab).map((plan) => (
+                      <div key={plan.id} className="bg-white rounded-[30px] p-4 border border-red-100 shadow-sm space-y-3.5">
+                        <div className="flex justify-between items-center">
+                          <h3 className="font-black text-base text-[#6b0808] tracking-tight">{plan.name}</h3>
+                          {plan.badge && (
+                            <span className="bg-[#fef3c7] text-[#b45309] border border-amber-200 text-[10px] font-black px-2.5 py-0.5 rounded-full">
+                              {plan.badge}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex gap-4 items-center">
+                          {/* Plan Image with Limit Badge matching IMG_5079 */}
+                          <div className="w-[145px] h-[105px] rounded-2xl overflow-hidden shadow-sm flex-shrink-0 relative border border-red-100/80 bg-neutral-100">
+                            <img 
+                              src={plan.image || '/assets/aistudio/kitkat_plan_offer.png'} 
+                              alt={plan.name} 
+                              className="w-full h-full object-cover" 
+                            />
+                            <div className="absolute top-1.5 left-1.5 bg-black/60 text-white text-[9px] font-bold px-2 py-0.5 rounded-full backdrop-blur-xs">
+                              {plan.limit}
+                            </div>
+                          </div>
+                          
+                          {/* 4 Detail Rows with Red Bullets matching IMG_5079 */}
+                          <div className="flex-1 space-y-1.5 text-xs">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#e50914] flex-shrink-0"></span>
+                                <span className="text-neutral-700 font-bold">Price</span>
+                              </div>
+                              <span className="font-black text-[#e50914] text-base">₹{plan.price.toLocaleString()}</span>
+                            </div>
+
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#e50914] flex-shrink-0"></span>
+                                <span className="text-neutral-700 font-bold">Daily</span>
+                              </div>
+                              <span className="font-black text-[#e50914] text-base">₹{plan.daily.toLocaleString()}</span>
+                            </div>
+
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#e50914] flex-shrink-0"></span>
+                                <span className="text-neutral-700 font-bold">Total</span>
+                              </div>
+                              <span className="font-black text-[#e50914] text-base">₹{plan.total.toLocaleString()}</span>
+                            </div>
+
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#e50914] flex-shrink-0"></span>
+                                <span className="text-neutral-700 font-bold">End day</span>
+                              </div>
+                              <span className="font-black text-neutral-800 text-sm">{plan.days} day</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Large Pill Buy Now Button with circular white arrow matching IMG_5079 */}
+                        <button
+                          type="button"
+                          onClick={() => setShowPlanConfirmModal(plan)}
+                          className="w-full bg-gradient-to-r from-[#d91424] via-[#e50914] to-[#c80815] hover:opacity-95 active:scale-98 text-white font-black text-base py-3.5 px-6 rounded-full shadow-lg shadow-red-500/25 flex items-center justify-center relative transition"
+                        >
+                          <div className="flex items-center space-x-1.5">
+                            <span>Buy Now</span>
+                            <span className="text-lg">🛒</span>
+                          </div>
+                          <div className="absolute right-2.5 w-10 h-10 rounded-full bg-white text-[#e50914] shadow flex items-center justify-center">
+                            <ChevronRight className="w-5 h-5 text-[#e50914] stroke-[3]" />
+                          </div>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* INCOME TAB */}
+              {activeTab === 'income' && (
+                <div className="space-y-4">
+                  <div className="bg-white p-4 rounded-3xl shadow-md border border-red-100 flex justify-between items-center">
+                    <div>
+                      <h2 className="font-black text-base text-neutral-900">My Active Investments</h2>
+                      <p className="text-xs text-neutral-400">Collect daily returns every 24 hours</p>
+                    </div>
+                    <span className="bg-red-100 text-[#e50914] px-3 py-1 rounded-full text-xs font-bold">
+                      {activeInvestments.filter(i => i.status === 'active').length} Active
+                    </span>
+                  </div>
+
+                  {/* ⚡ Fast Collect All Daily Returns Button */}
+                  {activeInvestments.filter(i => i.status === 'active' && i.daysRemaining > 0).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleCollectAllDaily}
+                      className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:opacity-95 active:scale-98 text-white rounded-2xl font-black text-xs shadow-md shadow-emerald-600/25 flex items-center justify-center space-x-2 transition"
+                    >
+                      <Zap className="w-4 h-4 fill-white" />
+                      <span>
+                        ⚡ Fast Collect All Daily Returns (₹{activeInvestments.filter(i => i.status === 'active' && i.daysRemaining > 0).reduce((sum, i) => sum + i.daily, 0).toLocaleString()})
+                      </span>
+                    </button>
+                  )}
+
+                  {activeInvestments.length === 0 ? (
+                    <div className="text-center py-20 bg-white rounded-3xl shadow p-6">
+                      <Clock className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
+                      <p className="text-neutral-600 font-bold">No active investments found.</p>
+                      <p className="text-xs text-neutral-400 mt-1">Recharge and buy a plan from Home to start earning!</p>
+                      <button
+                        onClick={() => setActiveTab('home')}
+                        className="mt-4 bg-[#e50914] text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow"
+                      >
+                        Explore Plans
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {activeInvestments.map((inv) => (
+                        <div key={inv.id} className="bg-white rounded-3xl p-4 shadow-md border border-red-100">
+                          <div className="flex justify-between items-start mb-2">
+                            <div>
+                              <h3 className="font-black text-sm text-neutral-900">{inv.planName}</h3>
+                              <p className="text-[11px] text-neutral-400">Purchased: {inv.purchaseDate}</p>
+                            </div>
+                            <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${inv.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-200 text-neutral-600'}`}>
+                              {inv.status === 'active' ? 'Running' : 'Completed'}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 bg-red-50 p-3 rounded-2xl my-3 text-center">
+                            <div>
+                              <p className="text-[10px] text-neutral-400 uppercase font-bold">Invested</p>
+                              <p className="font-bold text-sm text-neutral-800">₹{inv.price}</p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-neutral-400 uppercase font-bold">Daily Profit</p>
+                              <p className="font-bold text-sm text-emerald-600">₹{inv.daily.toLocaleString()}</p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-neutral-400 uppercase font-bold">Remaining</p>
+                              <p className="font-bold text-sm text-[#e50914]">{inv.daysRemaining} Days</p>
+                            </div>
+                          </div>
+
+                          {inv.status === 'active' && (
+                            <button
+                              onClick={() => handleCollectDaily(inv)}
+                              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-bold text-xs shadow flex items-center justify-center space-x-2"
+                            >
+                              <Zap className="w-4 h-4" />
+                              <span>Collect Daily Profit (₹{inv.daily.toLocaleString()})</span>
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* LUCKY SPIN TAB (MATCHES IMG_5125 SAME-TO-SAME) */}
+              {activeTab === 'task' && (
+                <div className="-mx-4 -mt-4">
+                  <Game3D
+                    spinsLeft={spinsLeft}
+                    onSpinUsed={async (reward) => {
+                      const newBal = balance + reward;
+                      const newSpins = Math.max(0, spinsLeft - 1);
+                      setBalance(newBal);
+                      setSpinsLeft(newSpins);
+                      showNotification(`🎉 Congratulations! You won ₹${reward.toLocaleString()} cash reward!`);
+                      await syncUserToCloud(newBal, rechargeBalance, totalRecharged, totalWithdrawn, currentVipLevel, newSpins);
+                    }}
+                    onBuyPlanClick={() => {
+                      showNotification('Recharge your account to unlock 1 Lucky Spin! 🎯');
+                      setSubPage('recharge');
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* TEAM TAB / REFER & EARN SETUP */}
+              {activeTab === 'team' && (
+                <div className="space-y-4 pb-12">
+                  {/* Refer & Earn Gradient Hero Card */}
+                  <div className="bg-gradient-to-br from-[#d91424] via-[#e50914] to-[#8e0d16] text-white p-5 rounded-3xl shadow-xl space-y-3 relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none -mr-8 -mt-8" />
+                    
+                    <div className="flex items-center justify-between relative z-10">
+                      <div className="flex items-center space-x-2.5">
+                        <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shadow-inner">
+                          <Users className="w-5 h-5 text-amber-300" />
+                        </div>
+                        <div>
+                          <h2 className="font-black text-base tracking-wide text-white">Refer & Earn Program</h2>
+                          <p className="text-[11px] text-red-100 font-medium">Earn up to 44% instant lifetime commission</p>
+                        </div>
+                      </div>
+                      <span className="bg-amber-400 text-neutral-950 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider shadow">
+                        3 Levels
+                      </span>
+                    </div>
+
+                    {/* Stats Summary Grid */}
+                    <div className="grid grid-cols-3 gap-2 pt-2 relative z-10">
+                      <div className="bg-black/20 backdrop-blur-sm p-3 rounded-2xl text-center border border-white/10">
+                        <p className="text-[9px] uppercase tracking-wider text-red-200 font-bold">Total Commission</p>
+                        <p className="font-black text-base text-amber-300 mt-0.5">₹{referralEarnings.toFixed(2)}</p>
+                      </div>
+                      <div className="bg-black/20 backdrop-blur-sm p-3 rounded-2xl text-center border border-white/10">
+                        <p className="text-[9px] uppercase tracking-wider text-red-200 font-bold">Team Members</p>
+                        <p className="font-black text-base text-white mt-0.5">{level1Count + level2Count + level3Count}</p>
+                      </div>
+                      <div className="bg-black/20 backdrop-blur-sm p-3 rounded-2xl text-center border border-white/10">
+                        <p className="text-[9px] uppercase tracking-wider text-red-200 font-bold">Direct Level 1</p>
+                        <p className="font-black text-base text-white mt-0.5">{level1Count}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Referral Link & Code Box */}
+                  <div className="bg-white p-5 rounded-3xl shadow-md border border-red-100 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-black text-sm text-neutral-900 flex items-center space-x-1.5">
+                        <Share2 className="w-4 h-4 text-[#e50914]" />
+                        <span>My Invitation Link & Code</span>
+                      </h3>
+                      <span className="text-[10px] font-bold text-neutral-400">Share to get 40%</span>
+                    </div>
+
+                    {/* Referral Code Box */}
+                    <div className="bg-neutral-50 border border-neutral-200 p-3 rounded-2xl flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] text-neutral-400 uppercase font-bold">Your Invite Code</p>
+                        <p className="font-mono font-black text-base text-[#e50914] tracking-widest">
+                          {phoneNumber ? phoneNumber.slice(-6) : '736762'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(phoneNumber ? phoneNumber.slice(-6) : '736762');
+                          showNotification('Invitation code copied to clipboard!');
+                        }}
+                        className="bg-neutral-200 hover:bg-neutral-300 text-neutral-800 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </button>
+                    </div>
+
+                    {/* Referral Link Box */}
+                    <div className="bg-red-50/80 border border-red-200 p-3 rounded-2xl flex items-center justify-between gap-2">
+                      <div className="truncate flex-1">
+                        <p className="text-[10px] text-neutral-400 uppercase font-bold">Your Referral Link</p>
+                        <p className="text-xs font-mono font-bold text-[#e50914] truncate">
+                          {typeof window !== 'undefined' ? `${window.location.origin}?ref=${phoneNumber ? phoneNumber.slice(-6) : '736762'}` : 'https://kitkat-airpay.app?ref=736762'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const link = typeof window !== 'undefined' ? `${window.location.origin}?ref=${phoneNumber ? phoneNumber.slice(-6) : '736762'}` : 'https://kitkat-airpay.app?ref=736762';
+                          navigator.clipboard.writeText(link);
+                          showNotification('Referral link copied!');
+                        }}
+                        className="bg-[#e50914] hover:bg-red-700 text-white px-3.5 py-2 rounded-xl text-xs font-black shadow transition flex-shrink-0 flex items-center space-x-1 active:scale-95"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy Link</span>
+                      </button>
+                    </div>
+
+                    {/* 1-Tap Social Share Buttons (WhatsApp & Telegram) */}
+                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                      <a
+                        href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`🍫 Join KitKat Daily Investment! Earn high daily cash returns with instant withdrawal. Register now using my link: ${typeof window !== 'undefined' ? `${window.location.origin}?ref=${phoneNumber ? phoneNumber.slice(-6) : '736762'}` : 'https://kitkat-airpay.app?ref=736762'}`)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="bg-[#25D366] hover:bg-[#20ba59] text-white py-3 rounded-2xl font-black text-xs flex items-center justify-center space-x-2 shadow-md transition active:scale-95"
+                      >
+                        <MessageCircle className="w-4 h-4 fill-white text-[#25D366]" />
+                        <span>Share on WhatsApp</span>
+                      </a>
+                      <a
+                        href={`https://t.me/share/url?url=${encodeURIComponent(typeof window !== 'undefined' ? `${window.location.origin}?ref=${phoneNumber ? phoneNumber.slice(-6) : '736762'}` : 'https://kitkat-airpay.app?ref=736762')}&text=${encodeURIComponent('🍫 Join KitKat Daily Investment and earn instant daily profit with direct withdrawal!')}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="bg-[#229ED9] hover:bg-[#1e8bc0] text-white py-3 rounded-2xl font-black text-xs flex items-center justify-center space-x-2 shadow-md transition active:scale-95"
+                      >
+                        <Send className="w-4 h-4 text-white" />
+                        <span>Share on Telegram</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Personal Invite QR Code Card */}
+                  <div className="bg-white p-5 rounded-3xl shadow-md border border-red-100 text-center space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="text-left">
+                        <h3 className="font-black text-sm text-neutral-900">My Invitation QR Code</h3>
+                        <p className="text-[11px] text-neutral-400">Friends can scan to register directly</p>
+                      </div>
+                      <span className="bg-red-50 text-[#e50914] text-[10px] font-black px-2 py-0.5 rounded-full border border-red-200">
+                        Scan & Join
+                      </span>
+                    </div>
+
+                    <div className="bg-gradient-to-b from-neutral-50 to-red-50/40 p-4 rounded-3xl border border-red-100 max-w-[240px] mx-auto shadow-inner flex flex-col items-center">
+                      <div className="bg-white p-2.5 rounded-2xl shadow-md border-2 border-amber-300 w-full aspect-square flex items-center justify-center">
+                        {referralQrUrl ? (
+                          <img
+                            src={referralQrUrl}
+                            alt="Personal Referral QR Code"
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-neutral-100 flex items-center justify-center">
+                            <QrCode className="w-16 h-16 text-neutral-300 animate-pulse" />
+                          </div>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-neutral-500 font-bold mt-2">
+                        Code: <span className="font-mono text-[#e50914]">{phoneNumber ? phoneNumber.slice(-6) : '736762'}</span>
+                      </p>
+                    </div>
+
+                    {referralQrUrl && (
+                      <a
+                        href={referralQrUrl}
+                        download={`KitKat_Invite_QR_${phoneNumber ? phoneNumber.slice(-6) : '736762'}.png`}
+                        className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#e50914] bg-red-50 hover:bg-red-100 border border-red-200 px-4 py-2 rounded-xl transition"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download Invite QR</span>
+                      </a>
+                    )}
+                  </div>
+
+                  {/* 3 Tier Commission Structure */}
+                  <div className="bg-white p-5 rounded-3xl shadow-md border border-red-100 space-y-3.5">
+                    <h3 className="font-black text-sm text-neutral-900">3-Level Commission Rules</h3>
+                    
+                    <div className="grid grid-cols-3 gap-2.5 text-center">
+                      <div className="bg-gradient-to-b from-red-50 to-white p-3.5 rounded-2xl border border-red-200 shadow-xs">
+                        <span className="bg-[#e50914] text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase">Direct</span>
+                        <p className="text-[11px] text-neutral-500 font-bold mt-2">Level 1</p>
+                        <p className="text-2xl font-black text-[#e50914] tracking-tight">40%</p>
+                        <p className="text-[9px] text-neutral-400 mt-0.5">Instant bonus</p>
+                      </div>
+
+                      <div className="bg-gradient-to-b from-amber-50/60 to-white p-3.5 rounded-2xl border border-amber-200 shadow-xs">
+                        <span className="bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase">Team</span>
+                        <p className="text-[11px] text-neutral-500 font-bold mt-2">Level 2</p>
+                        <p className="text-2xl font-black text-amber-600 tracking-tight">3%</p>
+                        <p className="text-[9px] text-neutral-400 mt-0.5">Spillover bonus</p>
+                      </div>
+
+                      <div className="bg-gradient-to-b from-neutral-50 to-white p-3.5 rounded-2xl border border-neutral-200 shadow-xs">
+                        <span className="bg-neutral-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase">Network</span>
+                        <p className="text-[11px] text-neutral-500 font-bold mt-2">Level 3</p>
+                        <p className="text-2xl font-black text-neutral-800 tracking-tight">1%</p>
+                        <p className="text-[9px] text-neutral-400 mt-0.5">Indirect bonus</p>
+                      </div>
+                    </div>
+
+                    {/* Quick Earning Examples Table */}
+                    <div className="bg-neutral-50 rounded-2xl p-3 border border-neutral-100 text-[11px] space-y-1.5">
+                      <p className="font-bold text-neutral-700 uppercase text-[10px] tracking-wider mb-1">Commission Example:</p>
+                      <div className="flex justify-between items-center text-neutral-600 border-b border-neutral-200/60 pb-1">
+                        <span>Friend deposits ₹285:</span>
+                        <span className="font-bold text-[#e50914]">You get ₹114.00 (40%)</span>
+                      </div>
+                      <div className="flex justify-between items-center text-neutral-600 border-b border-neutral-200/60 pb-1">
+                        <span>Friend deposits ₹520:</span>
+                        <span className="font-bold text-[#e50914]">You get ₹208.00 (40%)</span>
+                      </div>
+                      <div className="flex justify-between items-center text-neutral-600 border-b border-neutral-200/60 pb-1">
+                        <span>Friend deposits ₹720:</span>
+                        <span className="font-bold text-[#e50914]">You get ₹288.00 (40%)</span>
+                      </div>
+                      <div className="flex justify-between items-center text-neutral-600">
+                        <span>Friend deposits 4K (₹4,000):</span>
+                        <span className="font-bold text-amber-600">You get ₹1,600.00 (40%)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Team Member Records Section */}
+                  <div className="bg-white p-5 rounded-3xl shadow-md border border-red-100 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-black text-sm text-neutral-900">Team Members List</h3>
+                      <span className="text-xs text-neutral-400 font-bold">Total: {level1Count + level2Count + level3Count}</span>
+                    </div>
+
+                    {/* Team Sub-tabs */}
+                    <div className="flex bg-neutral-100 p-1 rounded-2xl gap-1 text-xs font-bold">
+                      {(['overview', 'level1', 'level2', 'level3'] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setTeamSubTab(tab)}
+                          className={`flex-1 py-1.5 rounded-xl transition ${
+                            teamSubTab === tab
+                              ? 'bg-white text-[#e50914] shadow-sm font-black'
+                              : 'text-neutral-500 hover:text-neutral-800'
+                          }`}
+                        >
+                          {tab === 'overview' ? 'All' : tab === 'level1' ? 'L1 (40%)' : tab === 'level2' ? 'L2 (3%)' : 'L3 (1%)'}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Member Records or Empty State */}
+                    <div className="text-center py-8 px-4 bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
+                      <Users className="w-10 h-10 text-neutral-300 mx-auto mb-2" />
+                      <p className="font-bold text-xs text-neutral-700">No team members joined yet</p>
+                      <p className="text-[11px] text-neutral-400 mt-1 max-w-xs mx-auto">
+                        Share your referral link or QR code above with friends to get 40% instant recharge commission!
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const link = typeof window !== 'undefined' ? `${window.location.origin}?ref=${phoneNumber ? phoneNumber.slice(-6) : '736762'}` : 'https://kitkat-airpay.app?ref=736762';
+                          navigator.clipboard.writeText(link);
+                          showNotification('Referral link copied! Share it with friends.');
+                        }}
+                        className="mt-3 bg-[#e50914] hover:bg-red-700 text-white px-4 py-2 rounded-xl font-bold text-xs shadow transition active:scale-95"
+                      >
+                        Copy Link & Invite Now
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* How it Works Guide */}
+                  <div className="bg-white p-5 rounded-3xl shadow-md border border-red-100 space-y-3">
+                    <h3 className="font-black text-sm text-neutral-900">How Refer & Earn Works</h3>
+                    <div className="space-y-2.5 text-xs text-neutral-600">
+                      <div className="flex items-start space-x-2.5">
+                        <div className="w-5 h-5 rounded-full bg-red-100 text-[#e50914] font-black flex items-center justify-center text-[10px] flex-shrink-0 mt-0.5">
+                          1
+                        </div>
+                        <p><strong className="text-neutral-900">Share your link or QR code:</strong> Send to friends, WhatsApp groups, or Telegram channels.</p>
+                      </div>
+                      <div className="flex items-start space-x-2.5">
+                        <div className="w-5 h-5 rounded-full bg-red-100 text-[#e50914] font-black flex items-center justify-center text-[10px] flex-shrink-0 mt-0.5">
+                          2
+                        </div>
+                        <p><strong className="text-neutral-900">Friends sign up & recharge:</strong> When they recharge ₹285, ₹520, ₹720, or ₹4,000 via QR.</p>
+                      </div>
+                      <div className="flex items-start space-x-2.5">
+                        <div className="w-5 h-5 rounded-full bg-red-100 text-[#e50914] font-black flex items-center justify-center text-[10px] flex-shrink-0 mt-0.5">
+                          3
+                        </div>
+                        <p><strong className="text-neutral-900">Instant cash commission:</strong> Up to 40% is immediately credited to your account for withdrawal anytime!</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* PROFILE TAB */}
+              {activeTab === 'profile' && (
+                <div className="space-y-4">
+                  {/* Profile Card Header */}
+                  <div className="bg-gradient-to-r from-[#e50914] to-red-600 text-white p-5 rounded-3xl shadow-xl flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      <div className="w-16 h-16 rounded-full bg-white p-1 shadow-md border-2 border-amber-300">
+                        <img src="/assets/aistudio/kitkat_official_round_badge.png" alt="Avatar" className="w-full h-full object-cover rounded-full" />
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <h2 className="font-black text-sm tracking-wide">{phoneNumber ? `${phoneNumber.slice(0, 3)}***${phoneNumber.slice(7)}` : '891***8919'}</h2>
+                          <span className="bg-amber-400 text-neutral-900 text-[10px] font-black px-2 py-0.5 rounded-full shadow">
+                            VIP{currentVipLevel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-red-100 mt-1">Verified Member ID #417367</p>
+                      </div>
+                    </div>
+                    <button 
+                      onClick={() => setSubPage('security')}
+                      className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center text-white"
+                    >
+                      <Settings className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {/* 3 Balance Columns */}
+                  <div className="bg-white p-4 rounded-3xl shadow-md border border-red-100 grid grid-cols-3 gap-2 text-center">
+                    <div>
+                      <p className="text-[10px] text-neutral-400 font-bold uppercase">Avalible Balance</p>
+                      <p className="font-black text-sm text-[#e50914] mt-1">₹{balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                    </div>
+                    <div className="border-x border-neutral-100">
+                      <p className="text-[10px] text-neutral-400 font-bold uppercase">Recharge Balance</p>
+                      <p className="font-black text-sm text-neutral-900 mt-1">₹{rechargeBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-neutral-400 font-bold uppercase">Total Income</p>
+                      <p className="font-black text-sm text-emerald-600 mt-1">₹{totalRecharged.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                    </div>
+                  </div>
+
+                  {/* 4 Action Buttons */}
+                  <div className="grid grid-cols-4 gap-2">
+                    <button
+                      onClick={() => setSubPage('recharge')}
+                      className="bg-white p-3 rounded-2xl shadow-md border border-red-100 flex flex-col items-center justify-center space-y-1"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-red-100 text-[#e50914] flex items-center justify-center">
+                        <ArrowDownCircle className="w-5 h-5" />
+                      </div>
+                      <span className="text-[11px] font-extrabold text-neutral-800">Recharge</span>
+                    </button>
+                    <button
+                      onClick={() => setSubPage('withdraw')}
+                      className="bg-white p-3 rounded-2xl shadow-md border border-red-100 flex flex-col items-center justify-center space-y-1"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-red-100 text-[#e50914] flex items-center justify-center">
+                        <ArrowUpCircle className="w-5 h-5" />
+                      </div>
+                      <span className="text-[11px] font-extrabold text-neutral-800">Withdraw</span>
+                    </button>
+                    <button
+                      onClick={() => showNotification('App Download package (APK) generated')}
+                      className="bg-white p-3 rounded-2xl shadow-md border border-red-100 flex flex-col items-center justify-center space-y-1"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-red-100 text-[#e50914] flex items-center justify-center">
+                        <Download className="w-5 h-5" />
+                      </div>
+                      <span className="text-[11px] font-extrabold text-neutral-800">APK</span>
+                    </button>
+                    <button
+                      onClick={() => { setBankNavOrigin('main'); setSubPage('bank'); }}
+                      className="bg-white p-3 rounded-2xl shadow-md border border-red-100 flex flex-col items-center justify-center space-y-1"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-red-100 text-[#e50914] flex items-center justify-center">
+                        <Building2 className="w-5 h-5" />
+                      </div>
+                      <span className="text-[11px] font-extrabold text-neutral-800">Bank Card</span>
+                    </button>
+                  </div>
+
+                  {/* More Services List */}
+                  <div className="bg-white rounded-3xl shadow-md border border-red-100 overflow-hidden">
+                    <button 
+                      onClick={() => setSubPage('team-activity')}
+                      className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-xs font-bold"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <Gift className="w-5 h-5 text-[#e50914]" />
+                        <span>Team Activity Reward</span>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <span className="bg-[#e50914] text-white text-[9px] px-2 py-0.5 rounded-full font-black">NEW</span>
+                        <ChevronRight className="w-4 h-4 text-neutral-400" />
+                      </div>
+                    </button>
+
+                    <button 
+                      onClick={() => setSubPage('security')}
+                      className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-xs font-bold"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <User className="w-5 h-5 text-[#e50914]" />
+                        <span>Personal Information</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-neutral-400" />
+                    </button>
+
+                    <button 
+                      onClick={() => setSubPage('records')}
+                      className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-xs font-bold"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <FileText className="w-5 h-5 text-[#e50914]" />
+                        <span>Balance Details & Records</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-neutral-400" />
+                    </button>
+
+                    <button 
+                      onClick={() => setSubPage('records')}
+                      className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-xs font-bold"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <Wallet className="w-5 h-5 text-[#e50914]" />
+                        <span>Withdrawal Details</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-neutral-400" />
+                    </button>
+
+                    <button 
+                      onClick={() => showNotification('No new system notifications.')}
+                      className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition border-b border-neutral-100 text-xs font-bold"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <Bell className="w-5 h-5 text-[#e50914]" />
+                        <span>Notification Center</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-neutral-400" />
+                    </button>
+
+                    <button 
+                      onClick={() => setShowLogoutModal(true)}
+                      className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition text-xs font-bold text-[#e50914]"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <Lock className="w-5 h-5 text-[#e50914]" />
+                        <span>Logout</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-red-400" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            </div>
+
+            {/* BOTTOM NAVIGATION BAR (MATCHES IMG_5125 SAME-TO-SAME) */}
+            <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-neutral-100 py-2 px-4 shadow-2xl z-40">
+              <div className="max-w-xl mx-auto flex justify-between items-center">
+                {/* 1. Home */}
+                <button 
+                  onClick={() => setActiveTab('home')}
+                  className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'home' ? 'text-[#e50914] font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
+                >
+                  <Home className="w-5 h-5 stroke-[1.8]" />
+                  <span className="text-[10px]">Home</span>
+                </button>
+
+                {/* 2. Share (Envelope icon matching screenshot) */}
+                <button 
+                  onClick={() => setActiveTab('income')}
+                  className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'income' ? 'text-[#e50914] font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
+                >
+                  <Mail className="w-5 h-5 stroke-[1.8]" />
+                  <span className="text-[10px]">Share</span>
+                </button>
+
+                {/* 3. Center Spinning Wheel Icon with Top Indicator Pointer */}
+                <button 
+                  onClick={() => setActiveTab('task')}
+                  className="flex flex-col items-center -mt-6 transition transform hover:scale-105 active:scale-95 relative"
+                >
+                  {/* Small inverted dark-red pointer triangle directly above wheel matching screenshot */}
+                  <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] border-t-[#6b1406] mb-1 drop-shadow-sm" />
+                  
+                  <div className="w-13 h-13 rounded-full bg-gradient-to-tr from-amber-400 via-red-600 to-amber-500 p-0.5 shadow-2xl border-2 border-white flex items-center justify-center">
+                    <img src="/assets/aistudio/kitkat_nav_spin_wheel.png" alt="Spin" className="w-full h-full object-cover rounded-full" />
+                  </div>
+                  <span className={`text-[10px] font-black mt-0.5 ${activeTab === 'task' ? 'text-[#e50914]' : 'text-neutral-400'}`}>
+                    Spin
+                  </span>
+                </button>
+
+                {/* 4. Team */}
+                <button 
+                  onClick={() => setActiveTab('team')}
+                  className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'team' ? 'text-[#e50914] font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
+                >
+                  <Users className="w-5 h-5 stroke-[1.8]" />
+                  <span className="text-[10px]">Team</span>
+                </button>
+
+                {/* 5. My */}
+                <button 
+                  onClick={() => setActiveTab('profile')}
+                  className={`flex flex-col items-center space-y-0.5 transition ${activeTab === 'profile' ? 'text-[#e50914] font-bold scale-105' : 'text-neutral-400 hover:text-neutral-600'}`}
+                >
+                  <User className="w-5 h-5 stroke-[1.8]" />
+                  <span className="text-[10px]">My</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
         {/* PLAN PURCHASE CONFIRMATION MODAL */}
         {showPlanConfirmModal && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl relative animate-in fade-in zoom-in duration-200">
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl relative animate-in zoom-in duration-200">
               <button 
                 onClick={() => setShowPlanConfirmModal(null)}
                 className="absolute top-4 right-4 text-neutral-400 hover:text-neutral-700 bg-neutral-100 p-1.5 rounded-full"
@@ -1535,49 +3870,44 @@ export default function App() {
               </button>
 
               <div className="text-center mb-4">
-                <div className="w-14 h-14 bg-red-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-2 text-2xl font-black shadow">
-                  🍫
+                <div className="w-20 h-16 rounded-2xl overflow-hidden mx-auto mb-2 border border-red-200 shadow bg-neutral-100">
+                  <img src={showPlanConfirmModal.image || '/assets/aistudio/kitkat_plan_offer.png'} alt="Plan" className="w-full h-full object-cover" />
                 </div>
-                <h3 className="font-extrabold text-base text-neutral-900">{showPlanConfirmModal.name}</h3>
-                <p className="text-xs text-neutral-500">Confirm investment details below</p>
+                <h3 className="font-black text-base text-neutral-900">{showPlanConfirmModal.name}</h3>
+                <p className="text-xs text-neutral-400">Confirm purchase details</p>
               </div>
 
               <div className="bg-red-50 p-4 rounded-2xl space-y-2 mb-5 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-neutral-500">Investment Price:</span>
-                  <span className="font-bold text-red-600 text-sm">₹{showPlanConfirmModal.price.toLocaleString()}</span>
+                  <span className="text-neutral-500">Price:</span>
+                  <span className="font-black text-[#e50914]">₹{showPlanConfirmModal.price.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-neutral-500">Daily Return:</span>
-                  <span className="font-bold text-emerald-600 text-sm">₹{showPlanConfirmModal.daily.toLocaleString()}</span>
+                  <span className="font-black text-emerald-600">₹{showPlanConfirmModal.daily.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-neutral-500">Total Return:</span>
-                  <span className="font-bold text-neutral-800">₹{showPlanConfirmModal.total.toLocaleString()}</span>
+                  <span className="font-black text-neutral-800">₹{showPlanConfirmModal.total.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-neutral-500">Duration:</span>
-                  <span className="font-bold text-neutral-800">{showPlanConfirmModal.days} Days</span>
+                  <span className="font-black text-neutral-800">{showPlanConfirmModal.days} Days</span>
                 </div>
-                {showPlanConfirmModal.vipLevel && (
-                  <div className="pt-2 border-t border-red-200 text-center font-bold text-red-600">
-                    ⚡ Unlocks VIP {showPlanConfirmModal.vipLevel} & Withdrawal Privileges!
-                  </div>
-                )}
               </div>
 
               <div className="flex space-x-3">
                 <button
                   type="button"
                   onClick={() => setShowPlanConfirmModal(null)}
-                  className="flex-1 bg-neutral-200 hover:bg-neutral-300 text-neutral-700 py-3 rounded-xl font-bold text-sm"
+                  className="flex-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 py-3 rounded-xl font-bold text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={() => handleBuyPlan(showPlanConfirmModal)}
-                  className="flex-1 bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-bold text-sm shadow"
+                  className="flex-1 bg-[#e50914] hover:bg-red-700 text-white py-3 rounded-xl font-bold text-xs shadow"
                 >
                   Confirm Buy
                 </button>
@@ -1586,82 +3916,84 @@ export default function App() {
           </div>
         )}
 
-        {/* GAME OPEN MODAL */}
-        {showGameModal && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-gradient-to-b from-neutral-900 to-neutral-950 text-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-red-500 relative flex flex-col items-center animate-in zoom-in duration-200">
-              <button 
-                onClick={() => setShowGameModal(false)}
-                className="absolute top-4 right-4 text-neutral-400 hover:text-white bg-white/10 p-2 rounded-full"
-              >
-                <X className="w-5 h-5" />
-              </button>
+        {/* LOGOUT 2-OPTION BOTTOM SHEET MODAL (Matches IMG_5055_1c57ca43.png Same-to-Same) */}
+        {showLogoutModal && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex flex-col justify-end p-0 select-none animate-in fade-in duration-200">
+            {/* Backdrop click to dismiss */}
+            <div 
+              className="fixed inset-0" 
+              onClick={() => setShowLogoutModal(false)}
+            />
+            {/* White Rounded Bottom Sheet Container */}
+            <div className="bg-white w-full max-w-md mx-auto rounded-t-[38px] px-6 pt-3 pb-8 shadow-2xl relative z-10 border-t border-red-50 animate-in slide-in-from-bottom duration-300">
+              {/* Grab Bar Handle at Top */}
+              <div className="w-12 h-1.5 bg-neutral-200 rounded-full mx-auto mb-4"></div>
 
-              <div className="text-center mb-4">
-                <div className="w-20 h-20 rounded-2xl overflow-hidden mx-auto mb-3 border-2 border-amber-400 shadow-lg">
-                  <img src="/assets/aistudio/003ce84b-7aa8-4977-bc03-0b952755aa23_ab901efd.jpeg" alt="Game" className="w-full h-full object-cover" />
-                </div>
-                <h3 className="text-xl font-black text-amber-400">KitKat Subway Runner 🍫</h3>
-                <p className="text-xs text-neutral-300">Tap to collect golden KitKat bars & win cash rewards!</p>
+              {/* Center Logout Icon with Dashed Outer Ring */}
+              <div className="w-24 h-24 mx-auto mb-2 flex items-center justify-center">
+                <img 
+                  src="/assets/aistudio/kitkat_logout_icon.png" 
+                  alt="Log out" 
+                  className="w-full h-full object-contain" 
+                />
               </div>
 
-              {/* Interactive Mini Game Area */}
-              <div className="w-full bg-neutral-800 p-6 rounded-2xl text-center border border-neutral-700 shadow-inner mb-4 space-y-3">
-                <p className="text-sm font-bold text-amber-300">Score: <span className="text-2xl font-black text-white">{gameScore}</span></p>
-                <div className="flex justify-center gap-4 py-2">
-                  <button
-                    onClick={() => setGameScore(s => s + 10)}
-                    className="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white px-6 py-3 rounded-xl font-black text-sm shadow-lg active:scale-95 transition"
-                  >
-                    🍫 Collect KitKat (+10)
-                  </button>
-                  <button
-                    onClick={() => {
-                      const bonus = 100;
-                      setBalance(b => b + bonus);
-                      showNotification(`🎉 You won ₹${bonus} bonus from the game and added to wallet!`);
-                      setShowGameModal(false);
-                    }}
-                    className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white px-6 py-3 rounded-xl font-black text-sm shadow-lg active:scale-95 transition"
-                  >
-                    🎁 Claim Reward
-                  </button>
+              {/* Title & Subtitle */}
+              <h3 className="font-black text-2xl text-[#6b0808] text-center mb-1.5 tracking-tight">
+                Log out of your account?
+              </h3>
+              <p className="text-xs text-neutral-400 text-center font-medium max-w-xs mx-auto mb-5 leading-relaxed">
+                You will need your phone number and password to sign back in.
+              </p>
+
+              {/* User Account Info Pill Card matching IMG_5055 */}
+              <div className="bg-[#fff0f0] border border-red-100/80 rounded-2xl p-3 flex items-center space-x-3 mb-6 shadow-xs">
+                <div className="w-11 h-11 rounded-full overflow-hidden border-2 border-white shadow-sm flex-shrink-0">
+                  <img 
+                    src="/assets/aistudio/kitkat_official_round_badge.png" 
+                    alt="User Avatar" 
+                    className="w-full h-full object-cover" 
+                  />
                 </div>
-                <p className="text-[11px] text-neutral-400">Tap "Collect" to increase score or "Claim Reward" to add real cash to your balance!</p>
+                <div className="text-left">
+                  <p className="font-black text-sm text-neutral-900 tracking-wide">
+                    {phoneNumber ? `${phoneNumber.slice(0, 3)}***${phoneNumber.slice(-4)}` : '891***8919'}
+                  </p>
+                  <p className="text-[11px] text-neutral-400 font-bold">
+                    VIP{currentVipLevel} • signed in
+                  </p>
+                </div>
               </div>
 
-              <button
-                onClick={() => setShowGameModal(false)}
-                className="w-full bg-neutral-800 hover:bg-neutral-700 text-white py-3 rounded-xl font-bold text-sm shadow"
-              >
-                Close Game
-              </button>
+              {/* 2 Options */}
+              <div className="space-y-3">
+                {/* Option 1: Red Gradient Pill Button ("Yes, log me out") */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLogoutModal(false);
+                    handleLogout();
+                  }}
+                  className="w-full py-4 bg-gradient-to-r from-[#d91424] via-[#e50914] to-[#c80815] hover:opacity-95 text-white font-black text-base rounded-full shadow-lg shadow-red-500/35 flex items-center justify-center space-x-2 transition active:scale-98"
+                >
+                  <ArrowLeft className="w-4 h-4 stroke-[3]" />
+                  <span>Yes, log me out</span>
+                </button>
+
+                {/* Option 2: Soft Light Pink Pill Button ("Stay signed in") */}
+                <button
+                  type="button"
+                  onClick={() => setShowLogoutModal(false)}
+                  className="w-full py-4 bg-[#fff0f0] hover:bg-red-100/70 text-neutral-800 font-black text-sm rounded-full transition active:scale-98 text-center"
+                >
+                  Stay signed in
+                </button>
+              </div>
             </div>
           </div>
         )}
 
       </div>
     </div>
-  );
-}
-
-function ShoppingCartIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="8" cy="21" r="1" />
-      <circle cx="19" cy="21" r="1" />
-      <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
-    </svg>
   );
 }

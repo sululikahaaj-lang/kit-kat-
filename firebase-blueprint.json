@@ -1,55 +1,96 @@
 {
   "entities": {
     "User": {
+      "title": "User",
+      "description": "User profile, balance, and account state",
+      "type": "object",
       "properties": {
         "phoneNumber": { "type": "string", "maxLength": 15 },
+        "name": { "type": "string", "maxLength": 100 },
         "balance": { "type": "number" },
+        "rechargeBalance": { "type": "number" },
         "totalRecharged": { "type": "number" },
         "totalWithdrawn": { "type": "number" },
         "currentVipLevel": { "type": "number" },
+        "spinsLeft": { "type": "number" },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 128 },
+        "inviteCode": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
-      }
+      },
+      "required": ["phoneNumber", "balance"]
     },
     "Investment": {
+      "title": "Investment",
+      "description": "User active plan investment record",
+      "type": "object",
       "properties": {
-        "phoneNumber": { "type": "string", "maxLength": 15 },
-        "planId": { "type": "string" },
-        "planName": { "type": "string" },
+        "planId": { "type": "string", "maxLength": 50 },
+        "planName": { "type": "string", "maxLength": 100 },
         "price": { "type": "number" },
         "daily": { "type": "number" },
         "total": { "type": "number" },
         "daysRemaining": { "type": "number" },
         "totalDays": { "type": "number" },
         "purchaseDate": { "type": "string" },
-        "status": { "type": "string" }
-      }
+        "lastCollectedDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "completed"] }
+      },
+      "required": ["planId", "price", "status"]
     },
     "Transaction": {
+      "title": "Transaction",
+      "description": "Financial deposit, withdrawal, and payout transactions",
+      "type": "object",
       "properties": {
-        "phoneNumber": { "type": "string", "maxLength": 15 },
-        "type": { "type": "string" },
+        "type": { "type": "string", "enum": ["recharge", "withdraw", "invest", "profit", "bonus"] },
         "amount": { "type": "number" },
         "date": { "type": "string" },
-        "status": { "type": "string" },
-        "refNo": { "type": "string" },
-        "bankName": { "type": "string" }
-      }
+        "status": { "type": "string", "enum": ["success", "pending", "failed"] },
+        "refNo": { "type": "string", "maxLength": 50 },
+        "bankName": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["type", "amount", "status", "refNo"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Approved investment plan and product catalog",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "price": { "type": "number" },
+        "daily": { "type": "number" },
+        "total": { "type": "number" },
+        "days": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "draft", "archived"] },
+        "approved": { "type": "boolean" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["name", "price", "status"]
     }
   },
   "firestore": {
-    "paths": {
-      "/users/{phoneNumber}": {
-        "schema": "User",
-        "description": "User profile and wallet storage"
-      },
-      "/users/{phoneNumber}/investments/{invId}": {
-        "schema": "Investment",
-        "description": "Active user investments"
-      },
-      "/users/{phoneNumber}/transactions/{txId}": {
-        "schema": "Transaction",
-        "description": "User transaction history"
-      }
+    "/users/{phoneNumber}": {
+      "schema": "User",
+      "description": "Private user account and wallet"
+    },
+    "/users/{phoneNumber}/investments/{invId}": {
+      "schema": "Investment",
+      "description": "User active investments"
+    },
+    "/users/{phoneNumber}/transactions/{txId}": {
+      "schema": "Transaction",
+      "description": "User transaction history"
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Approved product information"
+    },
+    "/plans/{planId}": {
+      "schema": "Product",
+      "description": "Public investment plan details"
     }
   }
 }

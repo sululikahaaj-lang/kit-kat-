@@ -3,14 +3,24 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{phoneNumber} {
       allow read, write: if true;
-      
+
       match /investments/{invId} {
         allow read, write: if true;
       }
-      
+
       match /transactions/{txId} {
         allow read, write: if true;
       }
+    }
+
+    match /plans/{planId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if true;
     }
   }
 }
