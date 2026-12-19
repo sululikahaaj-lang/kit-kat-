@@ -3,6 +3,7 @@ import { Sparkles, Trophy, Gift, Volume2, VolumeX, Send, ExternalLink } from 'lu
 
 interface Game3DProps {
   spinsLeft: number;
+  totalRecharged: number;
   onSpinUsed: (reward: number) => void;
   onBuyPlanClick: () => void;
 }
@@ -21,7 +22,7 @@ const SEGMENTS = [
   { prize: 200, label: '₹200', sub: 'Cash', bg: '#ffffff', text: '#1a1a1a', subText: '#555555', isRed: false },
 ];
 
-export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, onSpinUsed, onBuyPlanClick }) => {
+export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, totalRecharged, onSpinUsed, onBuyPlanClick }) => {
   const [isSpinning, setIsSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [wonPrize, setWonPrize] = useState<number | null>(null);
@@ -83,7 +84,8 @@ export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, onSpinUsed, onBuyPlan
 
   const handleSpinClick = () => {
     if (isSpinning) return;
-    if (spinsLeft <= 0) {
+    // Strict Rule: No recharge = No free play!
+    if (totalRecharged <= 0 || spinsLeft <= 0) {
       onBuyPlanClick();
       return;
     }
@@ -330,7 +332,7 @@ export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, onSpinUsed, onBuyPlan
         </div>
       </div>
 
-      {/* FLOATING WHITE CARD ("0 Spins left" / "No spins left") - Matches IMG_5125 Same-to-Same */}
+      {/* FLOATING WHITE CARD ("0 Spins left" / "No free play") - Matches IMG_5125 */}
       <div className="bg-white rounded-[28px] p-4 mx-4 shadow-[0_12px_32px_rgba(0,0,0,0.08)] border border-neutral-100 flex items-center justify-between -mt-8 relative z-20">
         <div className="flex items-center space-x-3.5">
           {/* Soft Pink Rounded Box with Dark Red $ Coin */}
@@ -341,13 +343,15 @@ export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, onSpinUsed, onBuyPlan
           </div>
           {/* Spins Counter */}
           <div className="text-left">
-            <p className="text-3xl font-black text-neutral-900 leading-none">{spinsLeft}</p>
-            <p className="text-[11px] font-bold text-neutral-400 mt-1">Spins left</p>
+            <p className="text-3xl font-black text-neutral-900 leading-none">{totalRecharged <= 0 ? 0 : spinsLeft}</p>
+            <p className="text-[11px] font-bold text-neutral-400 mt-1">
+              {totalRecharged <= 0 ? 'Recharge required' : 'Spins left'}
+            </p>
           </div>
         </div>
 
-        {/* Action Button: Disabled "No spins left" or Gradient "Spin Now" */}
-        {spinsLeft > 0 ? (
+        {/* Action Button: Recharge Required or Spin Now */}
+        {totalRecharged > 0 && spinsLeft > 0 ? (
           <button
             type="button"
             onClick={handleSpinClick}
@@ -362,22 +366,25 @@ export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, onSpinUsed, onBuyPlan
             onClick={onBuyPlanClick}
             className="bg-[#d91424] hover:bg-[#b80e1a] text-white font-bold text-xs px-5 py-3.5 rounded-2xl shadow-md transition active:scale-98 flex items-center space-x-1.5"
           >
-            <span>Recharge to unlock spin</span>
+            <span>{totalRecharged <= 0 ? 'No Free Play • Recharge First' : 'Recharge to unlock spin'}</span>
             <span>➔</span>
           </button>
         )}
       </div>
 
-      {/* Centered Notice text matching Requirement */}
-      <p className="text-center text-xs text-neutral-500 font-medium py-3.5">
-        Recharge to unlock 1 Lucky Spin (No free bonus)
-      </p>
+      {/* Centered Notice text matching No Free Money / No Free Play Policy */}
+      <div className="text-center py-3.5 px-4">
+        <p className="text-xs text-neutral-800 font-black flex items-center justify-center space-x-1.5">
+          <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
+          <span>NO FREE PLAY: Recharge your wallet via QR code to unlock Lucky Spin</span>
+        </p>
+      </div>
 
       {/* "HOW IT WORKS" CARD (Matches IMG_5125 Same-to-Same) */}
       <div className="bg-white rounded-[32px] p-6 mx-4 shadow-sm border border-neutral-100 mb-8 space-y-4">
         <div>
           <h3 className="font-black text-base text-neutral-900 mb-0.5">How it works</h3>
-          <p className="text-xs text-neutral-500 font-medium">Recharge to unlock 1 daily spin and win up to ₹400 cash reward</p>
+          <p className="text-xs text-neutral-500 font-medium">Recharge to invest, unlock daily spins, and collect cash rewards</p>
         </div>
 
         <div className="space-y-4 pt-1">
@@ -390,7 +397,7 @@ export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, onSpinUsed, onBuyPlan
               <Gift className="w-5 h-5 text-[#a84444]" />
             </div>
             <p className="text-xs text-neutral-600 leading-relaxed pt-1">
-              <strong className="text-neutral-900 font-black">Recharge to unlock 1 spin</strong>: Account recharge unlocks 1 real cash spin.
+              <strong className="text-neutral-900 font-black">1. Recharge Wallet (No Free Money)</strong>: Deposit ₹285+ via QR code to activate wallet and unlock spins.
             </p>
           </div>
 
@@ -403,7 +410,7 @@ export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, onSpinUsed, onBuyPlan
               <Sparkles className="w-5 h-5 text-[#a84444]" />
             </div>
             <p className="text-xs text-neutral-600 leading-relaxed pt-1">
-              <strong className="text-neutral-900 font-black">Press SPIN once a day</strong>: Enjoy realistic 3D game physics and tactile sounds.
+              <strong className="text-neutral-900 font-black">2. Invest & Spin Daily</strong>: Recharged members invest in high-yield plans and spin to win cash rewards.
             </p>
           </div>
 
@@ -416,7 +423,7 @@ export const Game3D: React.FC<Game3DProps> = ({ spinsLeft, onSpinUsed, onBuyPlan
               <Trophy className="w-5 h-5 text-[#a84444]" />
             </div>
             <p className="text-xs text-neutral-600 leading-relaxed pt-1">
-              <strong className="text-neutral-900 font-black">Cash lands in your wallet</strong>: Winnings are immediately credited to your live account.
+              <strong className="text-neutral-900 font-black">3. Collect Rewards & Withdraw</strong>: Daily investment profits and spin prizes land directly in your wallet.
             </p>
           </div>
         </div>

@@ -69,6 +69,53 @@
         "thumbnailUrl": { "type": "string", "maxLength": 500 }
       },
       "required": ["name", "price", "status"]
+    },
+    "RechargeRequest": {
+      "title": "RechargeRequest",
+      "description": "Payment gateway recharge request for admin approval",
+      "type": "object",
+      "properties": {
+        "phoneNumber": { "type": "string", "maxLength": 20 },
+        "amount": { "type": "number" },
+        "utrNumber": { "type": "string", "maxLength": 50 },
+        "orderId": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string" },
+        "reviewedAt": { "type": "string" },
+        "rejectionReason": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["phoneNumber", "amount", "utrNumber", "status"]
+    },
+    "WithdrawRequest": {
+      "title": "WithdrawRequest",
+      "description": "User withdrawal request for admin approval",
+      "type": "object",
+      "properties": {
+        "phoneNumber": { "type": "string", "maxLength": 20 },
+        "amount": { "type": "number" },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "accountNumber": { "type": "string", "maxLength": 50 },
+        "ifscCode": { "type": "string", "maxLength": 20 },
+        "accountHolder": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["phoneNumber", "amount", "status"]
+    },
+    "LoginLog": {
+      "title": "LoginLog",
+      "description": "User login session and audit record",
+      "type": "object",
+      "properties": {
+        "phoneNumber": { "type": "string", "maxLength": 20 },
+        "name": { "type": "string", "maxLength": 100 },
+        "loginAt": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "device": { "type": "string", "maxLength": 200 },
+        "type": { "type": "string", "enum": ["login", "register"] },
+        "status": { "type": "string", "enum": ["success", "failed"] }
+      },
+      "required": ["phoneNumber", "loginAt", "type"]
     }
   },
   "firestore": {
@@ -84,6 +131,14 @@
       "schema": "Transaction",
       "description": "User transaction history"
     },
+    "/users/{phoneNumber}/logins/{loginId}": {
+      "schema": "LoginLog",
+      "description": "User personal login logs"
+    },
+    "/login_logs/{logId}": {
+      "schema": "LoginLog",
+      "description": "Global user login activity logs for admin review"
+    },
     "/products/{productId}": {
       "schema": "Product",
       "description": "Approved product information"
@@ -91,6 +146,14 @@
     "/plans/{planId}": {
       "schema": "Product",
       "description": "Public investment plan details"
+    },
+    "/recharge_requests/{requestId}": {
+      "schema": "RechargeRequest",
+      "description": "User recharge requests for admin verification and approval"
+    },
+    "/withdraw_requests/{requestId}": {
+      "schema": "WithdrawRequest",
+      "description": "User withdrawal requests for admin review"
     }
   }
 }

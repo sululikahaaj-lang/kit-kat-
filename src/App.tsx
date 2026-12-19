@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { db, auth } from './firebase';
-import { doc, getDoc, setDoc, collection, getDocs, addDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, getDocs, addDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import QRCode from 'qrcode';
 import {
   createUserWithEmailAndPassword,
@@ -101,6 +101,82 @@ interface Transaction {
   refNo: string;
   bankName?: string;
 }
+
+export interface QrThumbnailItem {
+  amount: number;
+  title: string;
+  subtitle: string;
+  upiId: string;
+  merchantName: string;
+  qrImage: string;
+  badge: string;
+}
+
+export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
+  {
+    amount: 285,
+    title: '₹285 Product A',
+    subtitle: 'Daily ₹245 / 30 Days',
+    upiId: 'diskakhan@fam',
+    merchantName: 'KitKat VIP',
+    qrImage: '/assets/aistudio/qr_285.png',
+    badge: 'STARTER'
+  },
+  {
+    amount: 520,
+    title: '₹520 Product B',
+    subtitle: 'Daily ₹1,565 / 7 Days',
+    upiId: 'diskakhan@fam',
+    merchantName: 'KitKat VIP',
+    qrImage: '/assets/aistudio/qr_520.png',
+    badge: 'POPULAR'
+  },
+  {
+    amount: 720,
+    title: '₹720 Offer Plan',
+    subtitle: 'Daily ₹4,354 / 2 Days',
+    upiId: 'diskakhan@fam',
+    merchantName: 'KitKat VIP',
+    qrImage: '/assets/aistudio/qr_720.png',
+    badge: 'HOT OFFER'
+  },
+  {
+    amount: 1000,
+    title: '₹1,000 VIP Vault',
+    subtitle: 'Instant Returns 24H',
+    upiId: 'diskakhan@fam',
+    merchantName: 'KitKat VIP',
+    qrImage: '/assets/aistudio/qr_1000.png',
+    badge: '1K VIP'
+  },
+  {
+    amount: 2000,
+    title: '₹2,000 Royal Vault',
+    subtitle: 'High Yield Executive',
+    upiId: 'diskakhan@fam',
+    merchantName: 'KitKat VIP',
+    qrImage: '/assets/aistudio/qr_2000.png',
+    badge: '2K VIP'
+  },
+  {
+    amount: 4000,
+    title: '₹4,000 4K Sovereign',
+    subtitle: 'Daily ₹22,000 / 7 Days',
+    upiId: 'diskakhan@fam',
+    merchantName: 'KitKat VIP',
+    qrImage: '/assets/aistudio/qr_4000.png',
+    badge: '4K HIGH RECHARGE'
+  },
+  {
+    amount: 4785,
+    title: '₹4,785 Supreme Vault',
+    subtitle: 'Max Profit Sovereign Plan',
+    upiId: 'diskakhan@fam',
+    merchantName: 'KitKat VIP',
+    qrImage: '/assets/aistudio/qr_4785.png',
+    badge: 'VIP SUPREME'
+  }
+];
 
 const INITIAL_PLANS: Plan[] = [
   {
@@ -321,15 +397,76 @@ export default function App() {
   const [isRechargeLoading, setIsRechargeLoading] = useState<boolean>(false);
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
 
-  // Dynamic UPI Order & Running Countdown Timer (matching IMG_4849)
+  // Dynamic UPI Order & Running Countdown Timer (matching user gateway)
   const [depositOrderId, setDepositOrderId] = useState<string>('ORD' + Date.now());
   const [depositRemark, setDepositRemark] = useState<string>('T01eashvrbss');
-  const [depositUpiUrl, setDepositUpiUrl] = useState<string>('upi://pay?pa=9352351017@superyes&pn=KitKatOfficial&am=720.00&cu=INR&tr=ORD001&tn=T01eashvrbss');
-  const [depositQrUrl, setDepositQrUrl] = useState<string>('/assets/aistudio/IMG_5207_4864d11d.jpeg');
+  const [depositUpiUrl, setDepositUpiUrl] = useState<string>('upi://pay?pa=diskakhan@fam&pn=KitKatVIP&am=720.00&cu=INR&tr=ORD001&tn=T01eashvrbss');
+  const [depositQrUrl, setDepositQrUrl] = useState<string>('/assets/aistudio/qr_720.png');
   const [depositSecondsLeft, setDepositSecondsLeft] = useState<number>(269); // 04:29 running countdown timer
   const [depositPaymentStatus, setDepositPaymentStatus] = useState<'idle' | 'pending' | 'verified' | 'rejected'>('idle');
   const [paymentChannel, setPaymentChannel] = useState<'channel1' | 'channel2' | 'channel3'>('channel1');
   const [isReloadingScanner, setIsReloadingScanner] = useState<boolean>(false);
+  const [dbQrThumbnails, setDbQrThumbnails] = useState<QrThumbnailItem[]>(DEFAULT_QR_THUMBNAILS);
+
+  // Master Admin Credentials & Panel States
+  const MASTER_ADMIN_PHONE = '8910968919';
+  const MASTER_ADMIN_PASS = 'jisan321';
+  const MASTER_ADMIN_PIN = '134134';
+
+  const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
+  const [adminPinInput, setAdminPinInput] = useState<string>('');
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false);
+  const [adminTab, setAdminTab] = useState<'recharges' | 'withdrawals' | 'members' | 'logins'>('recharges');
+  const [adminFilter, setAdminFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [adminRechargeList, setAdminRechargeList] = useState<any[]>([]);
+  const [adminWithdrawList, setAdminWithdrawList] = useState<any[]>([]);
+  const [adminMemberList, setAdminMemberList] = useState<any[]>([]);
+  const [adminLoginList, setAdminLoginList] = useState<any[]>([]);
+  const [isAdminDataLoading, setIsAdminDataLoading] = useState<boolean>(false);
+  const [currentPendingRequestId, setCurrentPendingRequestId] = useState<string | null>(null);
+  const [adminActionLoadingId, setAdminActionLoadingId] = useState<string | null>(null);
+
+  // Real-time listener for current pending recharge request (Firestore auto-sync)
+  useEffect(() => {
+    if (!currentPendingRequestId) return;
+    const reqRef = doc(db, 'recharge_requests', currentPendingRequestId);
+    const unsubscribe = onSnapshot(reqRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        if (data.status === 'approved') {
+          if (depositPaymentStatus !== 'verified') {
+            const reqAmt = Number(data.amount) || parseFloat(rechargeAmount) || 0;
+            const newBal = balance + reqAmt;
+            const newRechBal = rechargeBalance + reqAmt;
+            const newTotRech = totalRecharged + reqAmt;
+            const newSpins = spinsLeft + 1;
+
+            setBalance(newBal);
+            setRechargeBalance(newRechBal);
+            setTotalRecharged(newTotRech);
+            setSpinsLeft(newSpins);
+            setDepositPaymentStatus('verified');
+            setVerificationMessage(`✅ PAYMENT APPROVED BY ADMIN: ₹${reqAmt.toLocaleString()} credited to your wallet! 🎯 1 Lucky Spin Unlocked!`);
+            showNotification(`🎉 Payment Approved! ₹${reqAmt.toLocaleString()} credited! 1 Lucky Spin Unlocked! 🎯`);
+
+            setTimeout(() => {
+              setSubPage('main');
+              setActiveTab('home');
+            }, 2500);
+          }
+        } else if (data.status === 'rejected') {
+          setDepositPaymentStatus('rejected');
+          setVerificationMessage(`❌ Payment Rejected by Admin: ${data.rejectionReason || 'Wrong UTR! Payment not received in bank account.'} Wallet was NOT credited.`);
+          showNotification('❌ Admin rejected recharge: Wrong UTR! Wallet not credited.');
+        }
+      }
+    }, (err) => {
+      console.warn('Recharge request listener note:', err);
+    });
+
+    return () => unsubscribe();
+  }, [currentPendingRequestId, depositPaymentStatus, balance, rechargeBalance, totalRecharged, spinsLeft, rechargeAmount]);
+
 
   // Refer and Earn States
   const [referralQrUrl, setReferralQrUrl] = useState<string>('');
@@ -411,6 +548,9 @@ export default function App() {
         }
         if (phone) {
           setPhoneNumber(phone);
+          if (phone.replace(/\D/g, '') === MASTER_ADMIN_PHONE) {
+            setIsAdminUnlocked(true);
+          }
         }
         setIsLoggedIn(true);
       } else {
@@ -428,6 +568,10 @@ export default function App() {
 
     const loadUserData = async () => {
       try {
+        if (phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE) {
+          setIsAdminUnlocked(true);
+        }
+
         const userRef = doc(db, 'users', phoneNumber);
         const userSnap = await getDoc(userRef);
 
@@ -509,6 +653,9 @@ export default function App() {
                 prev.forEach((p) => map.set(p.id, { ...p, image: p.image || map.get(p.id)?.image }));
                 return Array.from(map.values());
               });
+            }
+            if (catalogData.qrs && Array.isArray(catalogData.qrs) && catalogData.qrs.length > 0) {
+              setDbQrThumbnails(catalogData.qrs);
             }
           }
         } catch (catErr) {
@@ -690,6 +837,67 @@ export default function App() {
     }
   };
 
+  const recordUserLoginEvent = async (
+    phone: string,
+    userName: string,
+    type: 'login' | 'register',
+    currentBal: number = 0,
+    currentRech: number = 0
+  ) => {
+    try {
+      const cleanPhone = phone.replace(/\D/g, '').trim();
+      if (!cleanPhone) return;
+      const timestamp = Date.now();
+      const loginTime = new Date().toISOString();
+      const logId = `log_${cleanPhone}_${timestamp}`;
+      const device = typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 150) : 'Web Browser';
+
+      // 1. Global login_logs collection for admin overview & database persistence
+      await setDoc(doc(db, 'login_logs', logId), {
+        logId,
+        phoneNumber: cleanPhone,
+        name: userName || 'KitKat Member',
+        loginAt: loginTime,
+        timestamp,
+        device,
+        type,
+        status: 'success',
+        balance: currentBal,
+        totalRecharged: currentRech
+      });
+
+      // 2. User subcollection logins for private user history
+      try {
+        await setDoc(doc(db, 'users', cleanPhone, 'logins', logId), {
+          logId,
+          loginAt: loginTime,
+          timestamp,
+          device,
+          type,
+          status: 'success'
+        });
+      } catch (subErr) {
+        console.warn('User logins subcollection note:', subErr);
+      }
+
+      // 3. Update main user document with last login time, login counter, and device
+      const userRef = doc(db, 'users', cleanPhone);
+      const userSnap = await getDoc(userRef);
+      if (userSnap.exists()) {
+        const uData = userSnap.data();
+        await updateDoc(userRef, {
+          lastLoginAt: loginTime,
+          loginCount: (Number(uData.loginCount) || 0) + 1,
+          device,
+          updatedAt: loginTime,
+          status: 'active'
+        });
+      }
+    } catch (err) {
+      console.error('Error saving user login to Firestore:', err);
+    }
+  };
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPhone = phoneNumber.replace(/\D/g, '').trim();
@@ -705,12 +913,86 @@ export default function App() {
     setIsAuthLoading(true);
     const email = formatAuthEmail(cleanPhone);
 
+    // Dedicated Master Admin Login (8910968919 / jisan321)
+    if (cleanPhone === MASTER_ADMIN_PHONE && (password === MASTER_ADMIN_PASS || password === MASTER_ADMIN_PIN)) {
+      try {
+        let adminUser;
+        try {
+          const userCredential = await signInWithEmailAndPassword(auth, email, password);
+          adminUser = userCredential.user;
+        } catch (signInErr: any) {
+          try {
+            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            adminUser = userCredential.user;
+          } catch (createErr) {
+            // Existing admin account fallback
+          }
+        }
+
+        // Save/Update Master Admin in Firestore database
+        const adminRef = doc(db, 'users', cleanPhone);
+        await setDoc(adminRef, {
+          phoneNumber: cleanPhone,
+          name: 'KitKat Master Admin',
+          role: 'admin',
+          isAdmin: true,
+          balance: 99999,
+          rechargeBalance: 99999,
+          totalRecharged: 99999,
+          totalWithdrawn: 0,
+          currentVipLevel: 10,
+          spinsLeft: 99,
+          authUid: adminUser?.uid || 'master-admin-uid',
+          email,
+          updatedAt: new Date().toISOString(),
+          lastLoginAt: new Date().toISOString(),
+          status: 'active'
+        }, { merge: true });
+
+        // Record Admin login event in Firestore database
+        await recordUserLoginEvent(cleanPhone, 'KitKat Master Admin', 'login', 99999, 99999);
+
+        setPhoneNumber(cleanPhone);
+        setIsLoggedIn(true);
+        setIsAdminUnlocked(true);
+        setShowAdminModal(true);
+        setAdminTab('recharges');
+        showNotification('👑 Welcome Master Admin! Payment Approvals panel ready.');
+        await fetchAdminData();
+        return;
+      } catch (adminErr: any) {
+        console.error('Master admin login note:', adminErr);
+        setPhoneNumber(cleanPhone);
+        setIsLoggedIn(true);
+        setIsAdminUnlocked(true);
+        setShowAdminModal(true);
+        setAdminTab('recharges');
+        showNotification('👑 Master Admin unlocked! Payment Approvals ready.');
+        await fetchAdminData();
+        return;
+      } finally {
+        setIsAuthLoading(false);
+      }
+    }
+
+    // Regular Member Login
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
       const phoneToUse = user.displayName || cleanPhone;
       setPhoneNumber(phoneToUse);
       setIsLoggedIn(true);
+
+      // Record member login in Firestore database
+      const userRef = doc(db, 'users', cleanPhone);
+      const userSnap = await getDoc(userRef);
+      const uData = userSnap.exists() ? userSnap.data() : null;
+      const userName = uData?.name || name || 'KitKat Member';
+      const userBal = Number(uData?.balance) || 0;
+      const userRech = Number(uData?.totalRecharged) || 0;
+
+      await recordUserLoginEvent(cleanPhone, userName, 'login', userBal, userRech);
+
       showNotification(`Welcome back, +91 ${phoneToUse}!`);
     } catch (err: any) {
       console.warn('Firebase Auth login notice:', err?.code || err?.message);
@@ -806,8 +1088,14 @@ export default function App() {
         authUid: user.uid,
         email: email,
         inviteCode: inviteCode || '41',
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        lastLoginAt: new Date().toISOString(),
+        loginCount: 1,
+        status: 'active'
       }, { merge: true });
+
+      // Record registration session in Firestore login logs database
+      await recordUserLoginEvent(cleanPhone, name.trim(), 'register', 0, 0);
 
       setBalance(0);
       setRechargeBalance(0);
@@ -839,6 +1127,13 @@ export default function App() {
 
   // ⚡ Fast Collect All Daily Earnings: Collects profits from all active investments simultaneously
   const handleCollectAllDaily = async () => {
+    // Strict requirement: Recharge required before rewards can be collected
+    if (totalRecharged <= 0) {
+      showNotification('❌ Recharge required! Please recharge your account via QR code to activate and collect rewards.');
+      setSubPage('recharge');
+      return;
+    }
+
     const collectable = activeInvestments.filter(inv => inv.status === 'active' && inv.daysRemaining > 0);
     if (collectable.length === 0) {
       showNotification('No active earnings to collect right now.');
@@ -901,6 +1196,15 @@ export default function App() {
   };
 
   const handleBuyPlan = async (plan: Plan) => {
+    // 1. Strict Rule: Recharge required before investing (No free money wallet / No free investment)
+    if (totalRecharged <= 0) {
+      showNotification(`❌ No Free Investment! Please recharge ₹${plan.price.toLocaleString()} via QR code to activate wallet and invest.`);
+      setRechargeAmount(plan.price.toString());
+      setSubPage('recharge');
+      setShowPlanConfirmModal(null);
+      return;
+    }
+
     if (balance < plan.price) {
       showNotification(`Insufficient balance! Please recharge ₹${plan.price.toLocaleString()} via QR code.`);
       setRechargeAmount(plan.price.toString());
@@ -954,6 +1258,13 @@ export default function App() {
   };
 
   const handleCollectDaily = async (inv: ActiveInvestment) => {
+    // Strict Rule: Recharge required to collect rewards
+    if (totalRecharged <= 0) {
+      showNotification('❌ Recharge required! Please recharge your account to activate and collect rewards.');
+      setSubPage('recharge');
+      return;
+    }
+
     if (inv.daysRemaining <= 0 || inv.status === 'completed') {
       showNotification('This investment has already ended.');
       return;
@@ -1002,18 +1313,17 @@ export default function App() {
     showNotification(`Successfully collected ₹${inv.daily.toLocaleString()} daily profit!`);
   };
 
-  // Amount-to-QR mappings per user instructions:
-  // ₹720 recharge -> /assets/aistudio/IMG_5207_4864d11d.jpeg
-  // ₹285 recharge -> /assets/aistudio/IMG_5208_b9abed99.jpeg
-  // ₹520 recharge -> /assets/aistudio/IMG_5209_2ff707da.jpeg
-  // ₹4000 (4K High Recharge) -> /assets/aistudio/kitkat_user_qr.png (User's Official QR)
+  // Amount-to-QR mappings per user instructions (285, 520, 720, 1000, 2000, 4000, 4785):
   const getAmountSpecificQr = (amount: number, fallbackDynamic?: string): string => {
     const rounded = Math.round(amount);
-    if (rounded === 720) return '/assets/aistudio/IMG_5207_4864d11d.jpeg';
-    if (rounded === 285) return '/assets/aistudio/IMG_5208_b9abed99.jpeg';
-    if (rounded === 520) return '/assets/aistudio/IMG_5209_2ff707da.jpeg';
-    if (rounded === 4000 || rounded >= 4000) return '/assets/aistudio/kitkat_user_qr.png'; // High recharge 4k use my qr
-    return fallbackDynamic || '/assets/aistudio/kitkat_user_qr.png';
+    if (rounded === 285) return '/assets/aistudio/qr_285.png';
+    if (rounded === 520) return '/assets/aistudio/qr_520.png';
+    if (rounded === 720) return '/assets/aistudio/qr_720.png';
+    if (rounded === 1000) return '/assets/aistudio/qr_1000.png';
+    if (rounded === 2000) return '/assets/aistudio/qr_2000.png';
+    if (rounded === 4000) return '/assets/aistudio/qr_4000.png';
+    if (rounded === 4785) return '/assets/aistudio/qr_4785.png';
+    return fallbackDynamic || `/api/payment/qr-image/${rounded}`;
   };
 
   const handleRechargeContinue = async (e?: React.FormEvent) => {
@@ -1040,7 +1350,7 @@ export default function App() {
       }
       const orderId = (data && data.order && data.order.orderId) ? data.order.orderId : `ORD${Date.now()}`;
       const remark = (data && data.order && data.order.remark) ? data.order.remark : ('T01' + Math.random().toString(36).substring(2, 8).toLowerCase());
-      const upiUrl = (data && data.order && data.order.upiUrl) ? data.order.upiUrl : `upi://pay?pa=9352351017@superyes&pn=KitKatOfficial&am=${amt.toFixed(2)}&cu=INR&tr=${orderId}&tn=${remark}`;
+      const upiUrl = (data && data.order && data.order.upiUrl) ? data.order.upiUrl : `upi://pay?pa=diskakhan@fam&pn=KitKatVIP&am=${amt.toFixed(2)}&cu=INR&tr=${orderId}&tn=${remark}`;
 
       // Generate real Dynamic QR Code Data URL
       let dynamicQr = data?.order?.qrDataUrl;
@@ -1057,7 +1367,7 @@ export default function App() {
         }
       }
 
-      // Pick exact amount QR per user requirements (720, 285, 520, or 4K user QR)
+      // Pick exact amount QR per user requirements (720, 285, 520, 1000, 2000, 4000, 4785)
       const selectedQr = (data && data.order && data.order.qrImageUrl)
         ? data.order.qrImageUrl
         : getAmountSpecificQr(amt, dynamicQr);
@@ -1074,7 +1384,9 @@ export default function App() {
       console.warn('Payment order creation network note:', err);
       const fallbackRemark = 'T01' + Math.random().toString(36).substring(2, 8).toLowerCase();
       const fallbackId = `ORD${Date.now()}`;
-      const upi = `upi://pay?pa=9352351017@superyes&pn=KitKatOfficial&am=${amt.toFixed(2)}&cu=INR&tr=${fallbackId}&tn=${fallbackRemark}`;
+      const fallbackUpiId = 'diskakhan@fam';
+      const fallbackName = 'KitKat VIP';
+      const upi = `upi://pay?pa=${fallbackUpiId}&pn=${encodeURIComponent(fallbackName)}&am=${amt.toFixed(2)}&cu=INR&tr=${fallbackId}&tn=${fallbackRemark}`;
 
       setDepositOrderId(fallbackId);
       setDepositRemark(fallbackRemark);
@@ -1131,6 +1443,7 @@ export default function App() {
 
     // 1. Strict 12-digit numeric check (NPCI UPI standard format)
     if (!cleanUtr || cleanUtr.length !== 12 || rawUtr.length !== 12 || rawUtr !== cleanUtr) {
+      setDepositPaymentStatus('rejected');
       setVerificationMessage('❌ Payment not received: Invalid UTR! The UPI Reference Number must be exactly 12 numeric digits (e.g. 438291928374). Wallet not credited.');
       showNotification('❌ Invalid UTR: Exactly 12 numeric digits required!');
       return;
@@ -1138,6 +1451,7 @@ export default function App() {
 
     // 2. Reject fake repetitive numbers (e.g. 000000000000, 111111111111)
     if (/^(\d)\1{11}$/.test(cleanUtr)) {
+      setDepositPaymentStatus('rejected');
       setVerificationMessage('❌ Payment not received: Fake or dummy UTR detected. Wallet not credited.');
       showNotification('❌ Fake UTR rejected!');
       return;
@@ -1146,6 +1460,7 @@ export default function App() {
     // 3. Reject sequential dummy patterns (e.g. 123456789012, 012345678901)
     const sequentialPatterns = ['123456789012', '012345678901', '987654321098', '000012345678', '112233445566'];
     if (sequentialPatterns.includes(cleanUtr)) {
+      setDepositPaymentStatus('rejected');
       setVerificationMessage('❌ Payment not received: Sequential dummy numbers are rejected.');
       showNotification('❌ Fake UTR rejected!');
       return;
@@ -1153,6 +1468,7 @@ export default function App() {
 
     // 4. Entropy check: Real bank UTR has varied digits
     if (new Set(cleanUtr.split('')).size <= 2) {
+      setDepositPaymentStatus('rejected');
       setVerificationMessage('❌ Payment not received: Suspicious or invalid reference number.');
       showNotification('❌ Invalid UTR!');
       return;
@@ -1165,91 +1481,248 @@ export default function App() {
     }
 
     setIsVerifying(true);
-    setVerificationMessage('⚡ Verifying 12-digit UTR with banking payment gateway...');
+    setVerificationMessage('⚡ Submitting 12-digit UTR to Firebase Admin for review...');
 
     try {
-      const resp = await fetch('/api/payment/verify-utr', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId: depositOrderId,
-          utrNumber: cleanUtr,
-          amount: amt,
-          phoneNumber
-        })
+      const reqId = `req_${depositOrderId}`;
+      const reqDocRef = doc(db, 'recharge_requests', reqId);
+
+      await setDoc(reqDocRef, {
+        requestId: reqId,
+        orderId: depositOrderId,
+        phoneNumber: phoneNumber || 'User',
+        amount: amt,
+        utrNumber: cleanUtr,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        reviewedAt: null,
+        rejectionReason: null
       });
 
-      let data: any = null;
-      if (resp) {
-        try {
-          data = await resp.json();
-        } catch {
-          data = null;
+      setCurrentPendingRequestId(reqId);
+      setDepositPaymentStatus('pending');
+      setIsVerifying(false);
+      setVerificationMessage(`⏳ Recharge Request Submitted! UTR: ${cleanUtr}. Status: Pending Admin Approval. As soon as the Admin verifies the bank receipt in the Admin Panel, ₹${amt.toLocaleString()} will be credited to your wallet and 1 Lucky Spin will be unlocked.`);
+      showNotification('Recharge request submitted! Awaiting Admin approval.');
+    } catch (err: any) {
+      setIsVerifying(false);
+      console.error('Error submitting recharge request:', err);
+      setVerificationMessage('❌ Failed to submit recharge request to Firebase. Please retry.');
+      showNotification('Error submitting recharge request.');
+    }
+  };
+
+  // Firebase Admin Panel Operations
+  const fetchAdminData = async () => {
+    setIsAdminDataLoading(true);
+    try {
+      // 1. Fetch Recharge Requests
+      const rechRef = collection(db, 'recharge_requests');
+      const rechSnap = await getDocs(rechRef);
+      const recharges: any[] = [];
+      rechSnap.forEach((d) => {
+        recharges.push({ id: d.id, ...d.data() });
+      });
+      recharges.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      setAdminRechargeList(recharges);
+
+      // 2. Fetch Withdrawal Requests
+      const withRef = collection(db, 'withdraw_requests');
+      const withSnap = await getDocs(withRef);
+      const withdrawals: any[] = [];
+      withSnap.forEach((d) => {
+        withdrawals.push({ id: d.id, ...d.data() });
+      });
+      withdrawals.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      setAdminWithdrawList(withdrawals);
+
+      // 3. Fetch Registered Users
+      const usersRef = collection(db, 'users');
+      const usersSnap = await getDocs(usersRef);
+      const members: any[] = [];
+      usersSnap.forEach((d) => {
+        members.push({ id: d.id, ...d.data() });
+      });
+      setAdminMemberList(members);
+
+      // 4. Fetch Global Login Session Logs
+      const loginRef = collection(db, 'login_logs');
+      const loginSnap = await getDocs(loginRef);
+      const logs: any[] = [];
+      loginSnap.forEach((d) => {
+        logs.push({ id: d.id, ...d.data() });
+      });
+      logs.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+      setAdminLoginList(logs);
+    } catch (err) {
+      console.error('Error fetching admin data:', err);
+      showNotification('Failed to load admin data from Firebase.');
+    } finally {
+      setIsAdminDataLoading(false);
+    }
+  };
+
+  const handleAdminApproveRecharge = async (request: any) => {
+    setAdminActionLoadingId(request.id);
+    try {
+      const amt = Number(request.amount) || 0;
+      const targetPhone = request.phoneNumber;
+
+      // 1. Update recharge request status to 'approved'
+      const reqRef = doc(db, 'recharge_requests', request.id);
+      await updateDoc(reqRef, {
+        status: 'approved',
+        reviewedAt: new Date().toISOString()
+      });
+
+      // 2. Update user's wallet in Firestore
+      const userRef = doc(db, 'users', targetPhone);
+      const userSnap = await getDoc(userRef);
+      let newBal = amt;
+      let newRechBal = amt;
+      let newTotRech = amt;
+      let newSpins = 1;
+
+      if (userSnap.exists()) {
+        const uData = userSnap.data();
+        newBal = (Number(uData.balance) || 0) + amt;
+        newRechBal = (Number(uData.rechargeBalance) || 0) + amt;
+        newTotRech = (Number(uData.totalRecharged) || 0) + amt;
+        newSpins = (Number(uData.spinsLeft) || 0) + 1;
+      }
+
+      await setDoc(userRef, {
+        phoneNumber: targetPhone,
+        balance: newBal,
+        rechargeBalance: newRechBal,
+        totalRecharged: newTotRech,
+        spinsLeft: newSpins,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+
+      // 3. Add success transaction
+      try {
+        const txRef = collection(db, 'users', targetPhone, 'transactions');
+        await addDoc(txRef, {
+          type: 'recharge',
+          amount: amt,
+          date: new Date().toLocaleString(),
+          status: 'success',
+          refNo: '#RC' + (request.utrNumber || Date.now()),
+          bankName: 'Admin Approved UPI'
+        });
+      } catch (e) {
+        console.warn('Tx record note:', e);
+      }
+
+      // 4. Update local state if active user matches
+      if (phoneNumber === targetPhone) {
+        setBalance(newBal);
+        setRechargeBalance(newRechBal);
+        setTotalRecharged(newTotRech);
+        setSpinsLeft(newSpins);
+        setDepositPaymentStatus('verified');
+      }
+
+      showNotification(`✅ Approved! ₹${amt.toLocaleString()} credited to ${targetPhone} & 1 Spin unlocked.`);
+      await fetchAdminData();
+    } catch (err: any) {
+      console.error('Error approving recharge:', err);
+      showNotification('Failed to approve request: ' + (err?.message || 'Error'));
+    } finally {
+      setAdminActionLoadingId(null);
+    }
+  };
+
+  const handleAdminRejectRecharge = async (request: any, reason?: string) => {
+    setAdminActionLoadingId(request.id);
+    try {
+      const rejectReason = reason || 'Wrong UTR / Bank payment not received';
+      const reqRef = doc(db, 'recharge_requests', request.id);
+      await updateDoc(reqRef, {
+        status: 'rejected',
+        rejectionReason: rejectReason,
+        reviewedAt: new Date().toISOString()
+      });
+
+      if (phoneNumber === request.phoneNumber) {
+        setDepositPaymentStatus('rejected');
+        setVerificationMessage(`❌ Recharge Rejected by Admin: ${rejectReason}. Wallet was not credited.`);
+      }
+
+      showNotification(`❌ Request #${request.utrNumber} rejected (Wrong UTR). Wallet not credited.`);
+      await fetchAdminData();
+    } catch (err: any) {
+      console.error('Error rejecting recharge:', err);
+      showNotification('Failed to reject request: ' + (err?.message || 'Error'));
+    } finally {
+      setAdminActionLoadingId(null);
+    }
+  };
+
+  const handleAdminApproveWithdrawal = async (request: any) => {
+    setAdminActionLoadingId(request.id);
+    try {
+      const withRef = doc(db, 'withdraw_requests', request.id);
+      await updateDoc(withRef, {
+        status: 'approved',
+        reviewedAt: new Date().toISOString()
+      });
+      showNotification(`✅ Withdrawal of ₹${request.amount} approved & marked paid.`);
+      await fetchAdminData();
+    } catch (err) {
+      showNotification('Failed to approve withdrawal.');
+    } finally {
+      setAdminActionLoadingId(null);
+    }
+  };
+
+  const handleAdminRejectWithdrawal = async (request: any) => {
+    setAdminActionLoadingId(request.id);
+    try {
+      const amt = Number(request.amount) || 0;
+      const targetPhone = request.phoneNumber;
+
+      const withRef = doc(db, 'withdraw_requests', request.id);
+      await updateDoc(withRef, {
+        status: 'rejected',
+        reviewedAt: new Date().toISOString(),
+        rejectionReason: 'Bank details incorrect or verification failed'
+      });
+
+      const userRef = doc(db, 'users', targetPhone);
+      const userSnap = await getDoc(userRef);
+      if (userSnap.exists()) {
+        const uData = userSnap.data();
+        const refundedBal = (Number(uData.balance) || 0) + amt;
+        const refundedWith = Math.max(0, (Number(uData.totalWithdrawn) || 0) - amt);
+        await updateDoc(userRef, {
+          balance: refundedBal,
+          totalWithdrawn: refundedWith
+        });
+
+        if (phoneNumber === targetPhone) {
+          setBalance(refundedBal);
+          setTotalWithdrawn(refundedWith);
         }
       }
-      setIsVerifying(false);
 
-      if (!data || !data.success || !data.verified) {
-        setVerificationMessage(data?.message || '❌ Payment NOT received: Invalid or duplicate UTR! Wallet not credited.');
-        showNotification(data?.message || 'Payment not received: Invalid UTR');
-        return;
-      }
-
-      // Auto-Verification Succeeded! Instant Credit (No Idle Admin Review)
-      if (depositPaymentStatus === 'verified') {
-        setVerificationMessage('⚠️ This transaction has already been credited.');
-        showNotification('Transaction already credited.');
-        return;
-      }
-
-      const creditedAmount = data.amount || amt;
-      const newBal = balance + creditedAmount;
-      const newRechBal = rechargeBalance + creditedAmount;
-      const newTotRech = totalRecharged + creditedAmount;
-      const newSpins = spinsLeft + 1; // Unlock 1 Lucky Spin on recharge per requirement
-
-      setBalance(newBal);
-      setRechargeBalance(newRechBal);
-      setTotalRecharged(newTotRech);
-      setSpinsLeft(newSpins);
-      setDepositPaymentStatus('verified');
-      setVerificationMessage(`✅ PAYMENT AUTO-VERIFIED & CREDITED: ₹${creditedAmount.toLocaleString()} added to your wallet! 🎯 1 Lucky Spin Unlocked!`);
-
-      const newTxData = {
-        type: 'recharge' as const,
-        amount: creditedAmount,
-        date: new Date().toLocaleString(),
-        status: 'success' as const,
-        refNo: '#RC' + (data.utr || cleanUtr),
-        bankName: 'UPI Auto-Gateway Verified'
-      };
-
-      try {
-        const txRef = collection(db, 'users', phoneNumber, 'transactions');
-        const txDocRef = await addDoc(txRef, newTxData);
-        setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
-      } catch (txErr) {
-        setTransactions([{ id: 'tx_' + Date.now(), ...newTxData }, ...transactions]);
-      }
-
-      await syncUserToCloud(newBal, newRechBal, newTotRech, totalWithdrawn, currentVipLevel, newSpins);
-
-      showNotification(`🎉 Recharge of ₹${creditedAmount.toLocaleString()} auto-verified! 1 Lucky Spin Unlocked! 🎯`);
-      
-      // Auto-redirect to home after brief celebration
-      setTimeout(() => {
-        setSubPage('main');
-        setActiveTab('home');
-      }, 2000);
+      showNotification(`❌ Withdrawal rejected and ₹${amt.toLocaleString()} refunded to user balance.`);
+      await fetchAdminData();
     } catch (err) {
-      setIsVerifying(false);
-      setVerificationMessage('❌ Network error during auto-verification. Please retry.');
-      showNotification('Verification error. Please retry.');
+      showNotification('Failed to reject withdrawal.');
+    } finally {
+      setAdminActionLoadingId(null);
     }
   };
 
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (totalRecharged <= 0) {
+      showNotification('❌ No free withdrawal! Account recharge and active investment required before withdrawing.');
+      setSubPage('recharge');
+      return;
+    }
     if (currentVipLevel < 1) {
       showNotification('Withdraw करने के लिए VIP वाला plan खरीदना ज़रूरी है।');
       return;
@@ -1295,6 +1768,23 @@ export default function App() {
 
     const txRef = collection(db, 'users', phoneNumber, 'transactions');
     const txDocRef = await addDoc(txRef, newTxData);
+
+    try {
+      await setDoc(doc(db, 'withdraw_requests', `wd_${Date.now()}`), {
+        requestId: `wd_${Date.now()}`,
+        phoneNumber: phoneNumber || 'User',
+        amount: amt,
+        netReceive: amt * 0.90,
+        bankName: withdrawMethod === 'bank' ? (bankName || 'Bank') : 'UPI',
+        accountNumber: withdrawMethod === 'bank' ? accountNumber : upiId,
+        ifscCode: withdrawMethod === 'bank' ? ifscCode : 'UPI',
+        accountHolder: accountHolder || 'Account Holder',
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      });
+    } catch (wErr) {
+      console.warn('withdraw_requests write note:', wErr);
+    }
 
     setTransactions([{ id: txDocRef.id, ...newTxData }, ...transactions]);
     await syncUserToCloud(newBal, rechargeBalance, totalRecharged, newTotWith, currentVipLevel, spinsLeft);
@@ -1487,6 +1977,22 @@ export default function App() {
                       <span className="text-[#e50914] tracking-tighter text-[11px] font-black">■■</span>
                       <span>Don't have an account? <span className="text-[#e50914] font-black hover:underline">Register</span></span>
                       <span className="text-[#e50914] tracking-tighter text-[11px] font-black">■■</span>
+                    </button>
+                  </div>
+
+                  {/* Admin Direct Access */}
+                  <div className="pt-2 flex justify-center border-t border-neutral-100 mt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhoneNumber(MASTER_ADMIN_PHONE);
+                        setPassword(MASTER_ADMIN_PASS);
+                        showNotification('👑 Admin 8910968919 loaded. Click "Login Now" to access Payment Approvals.');
+                      }}
+                      className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-neutral-400 hover:text-amber-600 transition px-2.5 py-1 rounded-full bg-neutral-50 hover:bg-amber-50 border border-neutral-200"
+                    >
+                      <ShieldCheck className="w-3 h-3 text-amber-500" />
+                      <span>Admin Login Portal (8910968919)</span>
                     </button>
                   </div>
                 </form>
@@ -2089,70 +2595,66 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Golden-bordered Recharge QR Code Box */}
-              <div className="bg-neutral-900/90 border border-neutral-800 p-5 rounded-3xl shadow-xl text-center flex flex-col items-center space-y-4">
-                <div className="bg-white p-3.5 rounded-3xl shadow-2xl border-4 border-amber-400 max-w-[280px] w-full relative">
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-amber-400 text-neutral-950 font-black text-[10px] px-3.5 py-0.5 rounded-full uppercase tracking-wider shadow whitespace-nowrap">
-                    {Number(rechargeAmount) === 720
-                      ? 'Official ₹720 QR Code'
-                      : Number(rechargeAmount) === 285
-                      ? 'Official ₹285 QR Code'
-                      : Number(rechargeAmount) === 520
-                      ? 'Official ₹520 QR Code'
-                      : Number(rechargeAmount) >= 4000
-                      ? 'Official 4K High Recharge QR'
-                      : `Official ₹${Number(rechargeAmount || 720).toLocaleString()} QR Code`}
+              {/* Official Scannable QR Frame Set */}
+              <div className="bg-gradient-to-b from-neutral-900 via-neutral-950 to-neutral-900 border-2 border-amber-400/80 p-5 sm:p-6 rounded-3xl shadow-[0_0_30px_rgba(251,191,36,0.2)] text-center flex flex-col items-center space-y-4 relative overflow-hidden">
+                {/* Header Tag inside Frame */}
+                <div className="flex items-center justify-between w-full border-b border-neutral-800 pb-2.5">
+                  <div className="flex items-center space-x-2 text-left">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    <div>
+                      <h3 className="text-xs font-black text-white uppercase tracking-wider">KitKat VIP Official Gateway</h3>
+                      <p className="text-[10px] text-amber-400 font-mono font-bold">UPI ID: diskakhan@fam</p>
+                    </div>
                   </div>
+                  <div className="flex items-center space-x-1.5 bg-amber-400/10 border border-amber-400/30 px-2.5 py-1 rounded-xl">
+                    <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="text-[10px] font-black text-amber-300 uppercase">100% SECURE</span>
+                  </div>
+                </div>
+
+                {/* Viewfinder QR Frame with Golden Corner Brackets */}
+                <div className="relative bg-white p-4 sm:p-5 rounded-3xl shadow-2xl border-4 border-amber-400 max-w-[285px] w-full mx-auto flex flex-col items-center justify-center">
+                  {/* Amount Badge at Top of Frame */}
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-400 to-amber-500 text-neutral-950 font-black text-[11px] px-4 py-0.5 rounded-full uppercase tracking-wider shadow-lg whitespace-nowrap ring-2 ring-neutral-900">
+                    Official ₹{Number(rechargeAmount || 720).toLocaleString()} QR Code
+                  </div>
+
+                  {/* 4 Precision Scanner Viewfinder Corner Brackets */}
+                  <div className="absolute top-2 left-2 w-5 h-5 border-t-[3.5px] border-l-[3.5px] border-amber-500 rounded-tl-lg pointer-events-none"></div>
+                  <div className="absolute top-2 right-2 w-5 h-5 border-t-[3.5px] border-r-[3.5px] border-amber-500 rounded-tr-lg pointer-events-none"></div>
+                  <div className="absolute bottom-2 left-2 w-5 h-5 border-b-[3.5px] border-l-[3.5px] border-amber-500 rounded-bl-lg pointer-events-none"></div>
+                  <div className="absolute bottom-2 right-2 w-5 h-5 border-b-[3.5px] border-r-[3.5px] border-amber-500 rounded-br-lg pointer-events-none"></div>
+
+                  {/* Glowing Laser Scan Indicator Line */}
+                  <div className="absolute left-6 right-6 h-0.5 bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_10px_rgba(239,68,68,0.9)] pointer-events-none animate-pulse"></div>
+
+                  {/* QR Image */}
                   <img 
-                    src={depositQrUrl || (Number(rechargeAmount) === 720 ? '/assets/aistudio/IMG_5207_4864d11d.jpeg' : Number(rechargeAmount) === 285 ? '/assets/aistudio/IMG_5208_b9abed99.jpeg' : Number(rechargeAmount) === 520 ? '/assets/aistudio/IMG_5209_2ff707da.jpeg' : '/assets/aistudio/kitkat_user_qr.png')} 
+                    src={depositQrUrl || getAmountSpecificQr(Number(rechargeAmount))} 
                     alt="Official UPI Payment QR Code" 
                     className="w-full aspect-square object-contain mx-auto rounded-xl bg-white"
                     loading="eager"
                     decoding="sync"
                     onError={(e) => {
                       const amt = Number(rechargeAmount);
-                      if (amt === 720) {
-                        e.currentTarget.src = '/api/payment/qr-image/720';
-                      } else if (amt === 285) {
-                        e.currentTarget.src = '/api/payment/qr-image/285';
-                      } else if (amt === 520) {
-                        e.currentTarget.src = '/api/payment/qr-image/520';
-                      } else {
-                        e.currentTarget.src = '/api/payment/qr-image/4000';
-                      }
+                      e.currentTarget.src = `/api/payment/qr-image/${amt || 720}`;
                     }}
                   />
-                </div>
 
-                {/* Quick 1-Tap QR Switcher for 285, 520, 720, and 4K */}
-                <div className="flex items-center justify-center gap-1.5 w-full -mt-1">
-                  <span className="text-[10px] text-neutral-400 font-bold mr-1">Switch QR:</span>
-                  {[285, 520, 720, 4000].map((quickAmt) => {
-                    const isAct = Number(rechargeAmount) === quickAmt;
-                    return (
-                      <button
-                        key={quickAmt}
-                        type="button"
-                        onClick={() => {
-                          setRechargeAmount(quickAmt.toString());
-                          const targetQr = getAmountSpecificQr(quickAmt);
-                          setDepositQrUrl(targetQr);
-                          showNotification(`Switched to ₹${quickAmt === 4000 ? '4,000 High Recharge' : quickAmt} Official QR!`);
-                        }}
-                        className={`px-2.5 py-1 rounded-xl text-[11px] font-black transition active:scale-95 ${
-                          isAct
-                            ? 'bg-amber-400 text-neutral-950 shadow-md ring-2 ring-amber-300/50'
-                            : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700 border border-neutral-700'
-                        }`}
-                      >
-                        ₹{quickAmt === 4000 ? '4K' : quickAmt}
-                      </button>
-                    );
-                  })}
+                  {/* UPI Logos & Brand Badges */}
+                  <div className="mt-2.5 pt-2 border-t border-neutral-200 w-full flex items-center justify-center space-x-2 text-[10px] text-neutral-600 font-black">
+                    <span className="text-[#5f259f]">PhonePe</span>
+                    <span>•</span>
+                    <span className="text-[#4285f4]">GPay</span>
+                    <span>•</span>
+                    <span className="text-[#00baf2]">Paytm</span>
+                    <span>•</span>
+                    <span className="text-[#008542]">BHIM</span>
+                  </div>
                 </div>
 
                 {/* Scanner Reload & Live Gateway Status */}
-                <div className="flex items-center justify-between w-full bg-neutral-950/70 border border-neutral-800 rounded-2xl px-3.5 py-2">
+                <div className="flex items-center justify-between w-full bg-neutral-950/80 border border-neutral-800 rounded-2xl px-3.5 py-2">
                   <button
                     type="button"
                     onClick={handleReloadScanner}
@@ -2165,7 +2667,61 @@ export default function App() {
                   </button>
                   <div className="flex items-center space-x-1.5 text-[11px] text-emerald-400 font-bold">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>Scanner Active</span>
+                    <span>Scanner Active & Ready</span>
+                  </div>
+                </div>
+
+                {/* Database QR Thumbnails Gallery for All Devices & Members */}
+                <div className="w-full bg-neutral-950/90 border border-neutral-800/90 rounded-2xl p-3 text-left space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-amber-400 font-black uppercase tracking-wider flex items-center space-x-1">
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>Database QR Thumbnails (All Devices)</span>
+                    </span>
+                    <span className="text-[10px] text-neutral-400 font-mono">1-Tap Switch</span>
+                  </div>
+
+                  {/* Horizontal Scrollable Thumbnails Carousel */}
+                  <div className="flex space-x-2 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-neutral-700">
+                    {dbQrThumbnails.map((item) => {
+                      const isAct = Number(rechargeAmount) === item.amount;
+                      return (
+                        <button
+                          key={item.amount}
+                          type="button"
+                          onClick={() => {
+                            setRechargeAmount(item.amount.toString());
+                            const targetQr = item.qrImage || getAmountSpecificQr(item.amount);
+                            setDepositQrUrl(targetQr);
+                            setDepositUpiUrl(`upi://pay?pa=diskakhan@fam&pn=KitKatVIP&am=${item.amount.toFixed(2)}&cu=INR&tr=${depositOrderId}&tn=${depositRemark}`);
+                            showNotification(`Switched to ₹${item.amount.toLocaleString()} QR (${item.badge})!`);
+                          }}
+                          className={`flex-shrink-0 flex items-center space-x-2 p-2 rounded-xl border transition active:scale-95 text-left ${
+                            isAct
+                              ? 'bg-amber-400/20 border-amber-400 text-white shadow-lg ring-1 ring-amber-400'
+                              : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-700'
+                          }`}
+                        >
+                          <img 
+                            src={item.qrImage} 
+                            alt={item.title} 
+                            className="w-10 h-10 object-contain rounded-lg bg-white p-0.5 border border-neutral-700"
+                            onError={(e) => {
+                              e.currentTarget.src = `/api/payment/qr-image/${item.amount}`;
+                            }}
+                          />
+                          <div className="min-w-[70px]">
+                            <div className="flex items-center space-x-1">
+                              <span className="text-xs font-black text-amber-300">₹{item.amount}</span>
+                              <span className="text-[8px] bg-neutral-800 text-amber-400 px-1 py-0.2 rounded font-black uppercase">
+                                {item.badge}
+                              </span>
+                            </div>
+                            <p className="text-[9px] text-neutral-400 line-clamp-1">{item.title}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -2173,15 +2729,15 @@ export default function App() {
                 <div className="w-full space-y-2">
                   <a
                     href={depositUpiUrl}
-                    className="w-full bg-[#ff7a00] hover:bg-[#e86f00] text-neutral-950 py-3.5 rounded-2xl font-black text-sm shadow-xl block text-center uppercase tracking-wide transition active:scale-98"
+                    className="w-full bg-gradient-to-r from-[#ff7a00] to-[#e86f00] hover:from-[#e86f00] text-neutral-950 py-3.5 rounded-2xl font-black text-sm shadow-xl block text-center uppercase tracking-wide transition active:scale-98"
                   >
                     Open UPI App & Pay ₹{Number(rechargeAmount || 720).toLocaleString()}
                   </a>
                   
                   <div className="flex gap-2">
                     <a
-                      href={depositQrUrl || (Number(rechargeAmount) >= 4000 ? '/assets/aistudio/kitkat_user_qr.png' : '/assets/aistudio/IMG_5207_4864d11d.jpeg')}
-                      download={`KitKat_${Number(rechargeAmount) >= 4000 ? '4K_High_Recharge' : `Recharge_${rechargeAmount || '720'}`}_QR.png`}
+                      href={depositQrUrl || getAmountSpecificQr(Number(rechargeAmount))}
+                      download={`KitKat_Recharge_${rechargeAmount || '720'}_QR.png`}
                       className="flex-1 bg-neutral-800 hover:bg-neutral-700 text-amber-400 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-1.5 border border-neutral-700 transition"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -2190,8 +2746,9 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText('9352351017@superyes');
-                        showNotification('UPI ID 9352351017@superyes copied!');
+                        const targetUpi = 'diskakhan@fam';
+                        navigator.clipboard.writeText(targetUpi);
+                        showNotification(`UPI ID ${targetUpi} copied!`);
                       }}
                       className="flex-1 bg-neutral-800 hover:bg-neutral-700 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-1.5 border border-neutral-700 transition"
                     >
@@ -2207,15 +2764,18 @@ export default function App() {
                 <div className="flex justify-between items-center bg-neutral-800/80 p-3 rounded-2xl">
                   <div>
                     <span className="text-neutral-400">Merchant UPI: </span>
-                    <span className="font-mono font-bold text-amber-300">9352351017@superyes</span>
+                    <span className="font-mono font-bold text-amber-300">diskakhan@fam</span>
+                    <span className="text-[10px] text-emerald-400 ml-2 font-bold">(KitKat VIP Official)</span>
                   </div>
                   <button 
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText('9352351017@superyes');
-                      showNotification('UPI ID copied!');
+                      const targetUpi = 'diskakhan@fam';
+                      navigator.clipboard.writeText(targetUpi);
+                      showNotification(`UPI ID ${targetUpi} copied!`);
                     }}
                     className="text-amber-400 hover:text-amber-300 bg-neutral-700 p-1.5 rounded-xl transition"
+                    title="Copy Merchant UPI"
                   >
                     <Copy className="w-4 h-4" />
                   </button>
@@ -2239,12 +2799,20 @@ export default function App() {
                 </div>
               </div>
 
-              {/* UTR Auto-Verification Section (No Idle Admin Webhook Review) */}
+              {/* UTR Verification & Admin Approval Section */}
               <div className="bg-neutral-900/90 border border-neutral-800 p-5 rounded-3xl shadow-xl space-y-3.5">
                 <div className="flex justify-between items-center">
                   <div className="flex items-center space-x-1.5">
-                    <span className="text-amber-400 font-black text-xs uppercase tracking-wider">COMPLETE AUTO-VERIFICATION</span>
-                    <span className="text-[9px] font-bold px-1.5 py-0.2 bg-emerald-950 text-emerald-400 rounded-md border border-emerald-800">Instant</span>
+                    <span className="text-amber-400 font-black text-xs uppercase tracking-wider">PAYMENT VERIFICATION</span>
+                    <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-md border ${
+                      depositPaymentStatus === 'verified' 
+                        ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                        : depositPaymentStatus === 'pending'
+                        ? 'bg-amber-950 text-amber-400 border-amber-800'
+                        : 'bg-neutral-800 text-neutral-300 border-neutral-700'
+                    }`}>
+                      {depositPaymentStatus === 'verified' ? 'Approved' : depositPaymentStatus === 'pending' ? 'Pending Approval' : 'Strict UTR'}
+                    </span>
                   </div>
                   <span className="text-[10px] font-mono text-neutral-400">Timer: {formatTimer(depositSecondsLeft)}</span>
                 </div>
@@ -2295,7 +2863,7 @@ export default function App() {
                       required
                     />
                     <p className="text-[11px] text-neutral-400 mt-1.5 leading-normal">
-                      ⚠️ <span className="text-amber-300 font-bold">Strict Validation:</span> Wrong UTR will not be credited. Enter genuine 12-digit UTR from PhonePe, GPay, or Paytm to credit wallet.
+                      ⚠️ <span className="text-amber-300 font-bold">Anti-Fraud Rule:</span> Wrong UTR will not be credited. Enter genuine 12-digit UTR from your UPI payment receipt (PhonePe/GPay/Paytm).
                     </p>
                   </div>
 
@@ -2305,34 +2873,56 @@ export default function App() {
                     className={`w-full py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider shadow-xl flex items-center justify-center space-x-2 transition ${
                       depositPaymentStatus === 'verified'
                         ? 'bg-emerald-600 text-white cursor-default'
+                        : depositPaymentStatus === 'pending'
+                        ? 'bg-amber-600 text-white hover:bg-amber-500'
                         : depositSecondsLeft <= 0
                         ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-                        : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 text-white active:scale-98'
+                        : 'bg-gradient-to-r from-red-600 to-[#e50914] hover:from-red-700 text-white active:scale-98'
                     }`}
                   >
                     {isVerifying ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Auto-verifying transaction...</span>
+                        <span>Submitting to Firebase Admin...</span>
                       </>
                     ) : depositPaymentStatus === 'verified' ? (
                       <>
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Payment Verified & Credited</span>
+                        <span>Payment Approved & Credited</span>
+                      </>
+                    ) : depositPaymentStatus === 'pending' ? (
+                      <>
+                        <Clock className="w-4 h-4 animate-pulse text-white" />
+                        <span>⏳ Awaiting Admin Approval</span>
                       </>
                     ) : (
                       <>
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Auto-Verify & Credit Wallet</span>
+                        <span>Submit 12-Digit UTR for Verification</span>
                       </>
                     )}
                   </button>
                 </form>
 
-                {/* Auto-Verification Guarantee (No Idle Admin Review) */}
-                <div className="pt-2 border-t border-neutral-800 flex justify-between items-center text-[11px]">
-                  <span className="text-neutral-400">Gateway Status: <b className="text-emerald-400 uppercase">⚡ Auto-Verification Active</b></span>
-                  <span className="text-amber-400 font-bold">Instant Wallet Credit</span>
+                {/* Direct Firebase Admin Review Access */}
+                <div className="pt-2 border-t border-neutral-800 flex flex-col space-y-2 text-[11px]">
+                  <div className="flex justify-between items-center">
+                    <span className="text-neutral-400">Review Mode: <b className="text-amber-400 uppercase">🛡️ Firebase Admin Approval</b></span>
+                    <span className="text-emerald-400 font-bold">1 Spin on Recharge</span>
+                  </div>
+                  {(phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE || isAdminUnlocked) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAdminModal(true);
+                        fetchAdminData();
+                      }}
+                      className="w-full bg-neutral-800/90 hover:bg-neutral-800 border border-amber-500/30 text-amber-300 py-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 transition"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                      <span>👑 Admin Review & Approvals (8910968919)</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -3032,6 +3622,32 @@ export default function App() {
         {/* MAIN TABS (Home, Income, Task/Wheel, Team, Profile) */}
         {subPage === 'main' && (
           <>
+            {/* Master Admin Live Top Bar if Admin 8910968919 is logged in */}
+            {(phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE || isAdminUnlocked) && (
+              <div className="bg-gradient-to-r from-neutral-950 via-neutral-900 to-neutral-950 border-b border-amber-500/40 px-4 py-2 text-white flex items-center justify-between shadow-md max-w-xl mx-auto w-full z-20">
+                <div className="flex items-center space-x-2">
+                  <div className="w-6 h-6 rounded-lg bg-amber-400 text-neutral-950 flex items-center justify-center font-black text-xs">
+                    👑
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-black text-amber-300 block leading-tight">Admin: 8910968919</span>
+                    <span className="text-[9px] text-neutral-400">Payment Approvals Portal</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAdminModal(true);
+                    fetchAdminData();
+                  }}
+                  className="bg-amber-400 hover:bg-amber-300 text-neutral-950 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider flex items-center space-x-1 shadow-sm transition"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Payment Approvals ({adminRechargeList.filter((r) => r.status === 'pending').length})</span>
+                </button>
+              </div>
+            )}
+
             {/* Top Header for Home / Income / Task / Team / Profile */}
             <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-28 max-w-xl mx-auto w-full">
 
@@ -3339,12 +3955,18 @@ export default function App() {
                 </div>
               )}
 
-              {/* LUCKY SPIN TAB (MATCHES IMG_5125 SAME-TO-SAME) */}
+              {/* LUCKY SPIN TAB (MATCHES IMG_5125 SAME-TO-SAME - NO FREE PLAY) */}
               {activeTab === 'task' && (
                 <div className="-mx-4 -mt-4">
                   <Game3D
-                    spinsLeft={spinsLeft}
+                    totalRecharged={totalRecharged}
+                    spinsLeft={totalRecharged <= 0 ? 0 : spinsLeft}
                     onSpinUsed={async (reward) => {
+                      if (totalRecharged <= 0) {
+                        showNotification('❌ No free play! Recharge required to claim spin rewards.');
+                        setSubPage('recharge');
+                        return;
+                      }
                       const newBal = balance + reward;
                       const newSpins = Math.max(0, spinsLeft - 1);
                       setBalance(newBal);
@@ -3353,7 +3975,7 @@ export default function App() {
                       await syncUserToCloud(newBal, rechargeBalance, totalRecharged, totalWithdrawn, currentVipLevel, newSpins);
                     }}
                     onBuyPlanClick={() => {
-                      showNotification('Recharge your account to unlock 1 Lucky Spin! 🎯');
+                      showNotification('❌ No Free Play! Recharge your account via QR code to unlock Lucky Spin & cash prizes 🎯');
                       setSubPage('recharge');
                     }}
                   />
@@ -3667,19 +4289,33 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* 3 Balance Columns */}
-                  <div className="bg-white p-4 rounded-3xl shadow-md border border-red-100 grid grid-cols-3 gap-2 text-center">
-                    <div>
-                      <p className="text-[10px] text-neutral-400 font-bold uppercase">Avalible Balance</p>
-                      <p className="font-black text-sm text-[#e50914] mt-1">₹{balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                  {/* 3 Balance Columns with Zero Free Money Verification */}
+                  <div className="bg-white p-4 rounded-3xl shadow-md border border-red-100 space-y-3">
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div>
+                        <p className="text-[10px] text-neutral-400 font-bold uppercase">Available Balance</p>
+                        <p className="font-black text-sm text-[#e50914] mt-1">₹{balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      </div>
+                      <div className="border-x border-neutral-100">
+                        <p className="text-[10px] text-neutral-400 font-bold uppercase">Recharge Balance</p>
+                        <p className="font-black text-sm text-neutral-900 mt-1">₹{rechargeBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-neutral-400 font-bold uppercase">Total Recharged</p>
+                        <p className="font-black text-sm text-emerald-600 mt-1">₹{totalRecharged.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      </div>
                     </div>
-                    <div className="border-x border-neutral-100">
-                      <p className="text-[10px] text-neutral-400 font-bold uppercase">Recharge Balance</p>
-                      <p className="font-black text-sm text-neutral-900 mt-1">₹{rechargeBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] text-neutral-400 font-bold uppercase">Total Income</p>
-                      <p className="font-black text-sm text-emerald-600 mt-1">₹{totalRecharged.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+
+                    <div className="bg-neutral-50 rounded-2xl p-2.5 border border-neutral-100 flex items-center justify-between text-[11px]">
+                      <div className="flex items-center space-x-1.5">
+                        <ShieldCheck className="w-4 h-4 text-[#e50914]" />
+                        <span className="font-black text-neutral-800">Zero Free Money Policy</span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full font-black text-[9px] ${
+                        totalRecharged > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                      }`}>
+                        {totalRecharged > 0 ? 'Recharge Active' : 'Recharge Required to Invest'}
+                      </span>
                     </div>
                   </div>
 
@@ -3783,6 +4419,37 @@ export default function App() {
                       <ChevronRight className="w-4 h-4 text-neutral-400" />
                     </button>
 
+                    {(phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE || isAdminUnlocked) && (
+                      <button 
+                        onClick={() => {
+                          setShowAdminModal(true);
+                          fetchAdminData();
+                        }}
+                        className="w-full flex items-center justify-between p-4 bg-amber-500/10 hover:bg-amber-500/20 transition border-b border-amber-500/20 text-xs font-bold text-neutral-800"
+                      >
+                        <div className="flex items-center space-x-3">
+                          <div className="w-8 h-8 rounded-xl bg-amber-500 text-neutral-950 flex items-center justify-center shadow-xs">
+                            <ShieldCheck className="w-4 h-4 text-neutral-950 font-black" />
+                          </div>
+                          <div className="text-left">
+                            <div className="flex items-center space-x-1.5">
+                              <span className="font-black text-amber-900">👑 Master Admin Portal (8910968919)</span>
+                              <span className="bg-amber-500 text-neutral-950 text-[8px] font-black px-1.5 py-0.2 rounded-md">LIVE</span>
+                            </div>
+                            <span className="text-[10px] text-amber-700 font-normal">Approve UTR Payments • Database • Login Logs</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          {adminRechargeList.filter((r) => r.status === 'pending').length > 0 && (
+                            <span className="bg-red-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full animate-pulse">
+                              {adminRechargeList.filter((r) => r.status === 'pending').length} PENDING
+                            </span>
+                          )}
+                          <ChevronRight className="w-4 h-4 text-amber-600" />
+                        </div>
+                      </button>
+                    )}
+
                     <button 
                       onClick={() => setShowLogoutModal(true)}
                       className="w-full flex items-center justify-between p-4 hover:bg-red-50 transition text-xs font-bold text-[#e50914]"
@@ -3877,7 +4544,7 @@ export default function App() {
                 <p className="text-xs text-neutral-400">Confirm purchase details</p>
               </div>
 
-              <div className="bg-red-50 p-4 rounded-2xl space-y-2 mb-5 text-xs">
+              <div className="bg-red-50 p-4 rounded-2xl space-y-2 mb-4 text-xs">
                 <div className="flex justify-between">
                   <span className="text-neutral-500">Price:</span>
                   <span className="font-black text-[#e50914]">₹{showPlanConfirmModal.price.toLocaleString()}</span>
@@ -3894,7 +4561,25 @@ export default function App() {
                   <span className="text-neutral-500">Duration:</span>
                   <span className="font-black text-neutral-800">{showPlanConfirmModal.days} Days</span>
                 </div>
+                <div className="pt-2 border-t border-red-200/80 flex justify-between">
+                  <span className="text-neutral-600 font-bold">Your Available Wallet:</span>
+                  <span className={`font-black ${balance >= showPlanConfirmModal.price ? 'text-emerald-600' : 'text-[#e50914]'}`}>
+                    ₹{balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
               </div>
+
+              {(totalRecharged <= 0 || balance < showPlanConfirmModal.price) && (
+                <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl text-[11px] text-amber-900 font-bold mb-4 space-y-1">
+                  <div className="flex items-center space-x-1.5 text-amber-800">
+                    <ShieldAlert className="w-4 h-4 text-[#e50914]" />
+                    <span className="font-black">Recharge Required to Invest</span>
+                  </div>
+                  <p className="font-normal text-neutral-600">
+                    No free money wallet. You must deposit ₹{showPlanConfirmModal.price.toLocaleString()} via QR code to activate and earn daily returns.
+                  </p>
+                </div>
+              )}
 
               <div className="flex space-x-3">
                 <button
@@ -3904,13 +4589,29 @@ export default function App() {
                 >
                   Cancel
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleBuyPlan(showPlanConfirmModal)}
-                  className="flex-1 bg-[#e50914] hover:bg-red-700 text-white py-3 rounded-xl font-bold text-xs shadow"
-                >
-                  Confirm Buy
-                </button>
+                {totalRecharged <= 0 || balance < showPlanConfirmModal.price ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const p = showPlanConfirmModal.price.toString();
+                      setRechargeAmount(p);
+                      setShowPlanConfirmModal(null);
+                      setSubPage('recharge');
+                      showNotification(`Please recharge ₹${showPlanConfirmModal.price.toLocaleString()} via QR code to invest.`);
+                    }}
+                    className="flex-1 bg-gradient-to-r from-[#d91424] to-[#e50914] hover:opacity-95 text-white py-3 rounded-xl font-black text-xs shadow flex items-center justify-center space-x-1 transition active:scale-95"
+                  >
+                    <span>Recharge ₹{showPlanConfirmModal.price.toLocaleString()} ➔</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleBuyPlan(showPlanConfirmModal)}
+                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold text-xs shadow transition active:scale-95"
+                  >
+                    Confirm Buy (₹{showPlanConfirmModal.price.toLocaleString()})
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -3989,6 +4690,458 @@ export default function App() {
                   Stay signed in
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* FIREBASE ADMIN PANEL MODAL */}
+        {showAdminModal && (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-end md:justify-center p-0 md:p-4 select-none animate-in fade-in duration-200">
+            <div className="fixed inset-0" onClick={() => setShowAdminModal(false)} />
+            <div className="bg-neutral-950 border border-neutral-800 text-white w-full max-w-2xl mx-auto rounded-t-[32px] md:rounded-3xl p-5 md:p-6 shadow-2xl relative z-10 max-h-[92vh] flex flex-col animate-in slide-in-from-bottom duration-300">
+              {/* Header */}
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
+                <div className="flex items-center space-x-3">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-400/20 border border-amber-400/30 flex items-center justify-center text-amber-400">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="flex items-center space-x-2">
+                      <h2 className="text-base font-black tracking-wide text-white">👑 Master Admin Portal (8910968919)</h2>
+                      <span className="bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[9px] font-black px-2 py-0.5 rounded-full">
+                        PAYMENT APPROVALS
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-neutral-400">Review UTRs • Approve Recharges • Credit Wallets • Audit Logins</p>
+                  </div>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <button
+                    onClick={fetchAdminData}
+                    disabled={isAdminDataLoading}
+                    title="Refresh Data"
+                    className="w-8 h-8 rounded-full bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-neutral-300 transition"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isAdminDataLoading ? 'animate-spin text-amber-400' : ''}`} />
+                  </button>
+                  <button
+                    onClick={() => setShowAdminModal(false)}
+                    className="w-8 h-8 rounded-full bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-neutral-300 transition"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* PIN / Password Lock Screen if not authenticated */}
+              {!isAdminUnlocked && (
+                <div className="py-8 px-4 flex flex-col items-center text-center space-y-4 my-auto">
+                  <div className="w-16 h-16 rounded-3xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-amber-400 shadow-inner">
+                    <Lock className="w-8 h-8" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-black text-white">Master Admin Verification</h3>
+                    <p className="text-xs text-neutral-400 mt-1 max-w-xs">
+                      Enter Master Admin password (jisan321) to unlock payment approvals and database access.
+                    </p>
+                  </div>
+
+                  <div className="w-full max-w-xs space-y-3">
+                    <input
+                      type="password"
+                      maxLength={15}
+                      value={adminPinInput}
+                      onChange={(e) => setAdminPinInput(e.target.value)}
+                      placeholder="Enter admin password"
+                      className="w-full text-center tracking-widest font-mono text-base py-3 px-4 rounded-2xl bg-neutral-900 border border-neutral-700 text-white focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (adminPinInput === MASTER_ADMIN_PASS || adminPinInput === MASTER_ADMIN_PIN) {
+                          setIsAdminUnlocked(true);
+                          fetchAdminData();
+                          showNotification('🔓 Master Admin Panel Unlocked! Payment approvals ready.');
+                        } else {
+                          showNotification('❌ Incorrect admin password.');
+                        }
+                      }}
+                      className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 text-neutral-950 font-black text-xs uppercase tracking-wider rounded-xl transition shadow-lg shadow-amber-500/20"
+                    >
+                      Unlock Admin Panel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Unlocked Admin Dashboard */}
+              {isAdminUnlocked && (
+                <div className="flex-1 overflow-y-auto mt-3 space-y-4 pr-1">
+                  {/* Top Stats Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="bg-neutral-900/90 border border-neutral-800 p-2.5 rounded-2xl">
+                      <span className="text-[10px] text-neutral-400 font-bold uppercase block">Pending UTRs</span>
+                      <span className="text-lg font-black text-amber-400">
+                        {adminRechargeList.filter((r) => r.status === 'pending').length}
+                      </span>
+                    </div>
+                    <div className="bg-neutral-900/90 border border-neutral-800 p-2.5 rounded-2xl">
+                      <span className="text-[10px] text-neutral-400 font-bold uppercase block">Approved Recharges</span>
+                      <span className="text-lg font-black text-emerald-400">
+                        ₹{adminRechargeList.filter((r) => r.status === 'approved').reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="bg-neutral-900/90 border border-neutral-800 p-2.5 rounded-2xl">
+                      <span className="text-[10px] text-neutral-400 font-bold uppercase block">Total Members</span>
+                      <span className="text-lg font-black text-blue-400">
+                        {adminMemberList.length}
+                      </span>
+                    </div>
+                    <div className="bg-neutral-900/90 border border-neutral-800 p-2.5 rounded-2xl">
+                      <span className="text-[10px] text-neutral-400 font-bold uppercase block">Total Logins</span>
+                      <span className="text-lg font-black text-purple-400">
+                        {adminLoginList.length}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Navigation Sub-Tabs */}
+                  <div className="flex border-b border-neutral-800 space-x-3 text-xs font-bold overflow-x-auto pb-1">
+                    <button
+                      onClick={() => setAdminTab('recharges')}
+                      className={`pb-2 transition flex items-center space-x-1.5 flex-shrink-0 ${
+                        adminTab === 'recharges'
+                          ? 'text-amber-400 border-b-2 border-amber-400 font-black'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      <span>Payment Approvals</span>
+                      <span className="bg-amber-400/20 text-amber-300 text-[10px] px-1.5 py-0.2 rounded-full">
+                        {adminRechargeList.filter((r) => r.status === 'pending').length}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => setAdminTab('withdrawals')}
+                      className={`pb-2 transition flex items-center space-x-1.5 flex-shrink-0 ${
+                        adminTab === 'withdrawals'
+                          ? 'text-amber-400 border-b-2 border-amber-400 font-black'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      <span>Withdrawals</span>
+                      <span className="bg-neutral-800 text-neutral-300 text-[10px] px-1.5 py-0.2 rounded-full">
+                        {adminWithdrawList.length}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => setAdminTab('members')}
+                      className={`pb-2 transition flex items-center space-x-1.5 flex-shrink-0 ${
+                        adminTab === 'members'
+                          ? 'text-amber-400 border-b-2 border-amber-400 font-black'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      <span>Members ({adminMemberList.length})</span>
+                    </button>
+                    <button
+                      onClick={() => setAdminTab('logins')}
+                      className={`pb-2 transition flex items-center space-x-1.5 flex-shrink-0 ${
+                        adminTab === 'logins'
+                          ? 'text-purple-400 border-b-2 border-purple-400 font-black'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      <span>Login Logs ({adminLoginList.length})</span>
+                    </button>
+                  </div>
+
+                  {/* TAB 1: RECHARGE REQUESTS */}
+                  {adminTab === 'recharges' && (
+                    <div className="space-y-3">
+                      {/* Filter Chips */}
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="flex space-x-1.5">
+                          {(['all', 'pending', 'approved', 'rejected'] as const).map((f) => (
+                            <button
+                              key={f}
+                              onClick={() => setAdminFilter(f)}
+                              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold capitalize transition ${
+                                adminFilter === f
+                                  ? 'bg-amber-400 text-neutral-950'
+                                  : 'bg-neutral-900 text-neutral-400 hover:bg-neutral-800'
+                              }`}
+                            >
+                              {f}
+                            </button>
+                          ))}
+                        </div>
+                        <span className="text-[10px] text-neutral-500">
+                          {adminRechargeList.filter((r) => adminFilter === 'all' || r.status === adminFilter).length} total
+                        </span>
+                      </div>
+
+                      {/* Request List */}
+                      {adminRechargeList
+                        .filter((r) => adminFilter === 'all' || r.status === adminFilter)
+                        .length === 0 ? (
+                        <div className="py-12 text-center text-neutral-500 text-xs">
+                          <p>No recharge requests found under filter "{adminFilter}".</p>
+                        </div>
+                      ) : (
+                        adminRechargeList
+                          .filter((r) => adminFilter === 'all' || r.status === adminFilter)
+                          .map((req) => (
+                            <div
+                              key={req.id}
+                              className={`p-4 rounded-2xl border transition ${
+                                req.status === 'pending'
+                                  ? 'bg-neutral-900/90 border-amber-500/40 shadow-lg shadow-amber-500/5'
+                                  : req.status === 'approved'
+                                  ? 'bg-neutral-900/60 border-emerald-900/40'
+                                  : 'bg-neutral-900/60 border-red-900/40'
+                              }`}
+                            >
+                              <div className="flex justify-between items-start mb-2">
+                                <div>
+                                  <div className="flex items-center space-x-2">
+                                    <span className="text-xl font-black text-amber-400">
+                                      ₹{Number(req.amount || 0).toLocaleString()}
+                                    </span>
+                                    <span
+                                      className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                                        req.status === 'approved'
+                                          ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                                          : req.status === 'pending'
+                                          ? 'bg-amber-950 text-amber-400 border-amber-800 animate-pulse'
+                                          : 'bg-red-950 text-red-400 border-red-800'
+                                      }`}
+                                    >
+                                      {req.status}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-neutral-300 font-bold mt-1">
+                                    Phone: <span className="font-mono text-white">{req.phoneNumber}</span>
+                                  </p>
+                                </div>
+                                <span className="text-[10px] text-neutral-400 font-mono">
+                                  {req.createdAt ? new Date(req.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                                </span>
+                              </div>
+
+                              {/* UTR Number with Copy Button */}
+                              <div className="bg-neutral-950/80 p-2.5 rounded-xl border border-neutral-800 flex items-center justify-between my-2 text-xs">
+                                <div>
+                                  <span className="text-[10px] text-neutral-400 block">Bank 12-Digit UTR:</span>
+                                  <span className="font-mono font-black text-amber-300 text-sm tracking-wider">
+                                    {req.utrNumber || 'N/A'}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (req.utrNumber) {
+                                      navigator.clipboard.writeText(req.utrNumber);
+                                      showNotification('UTR copied to clipboard!');
+                                    }
+                                  }}
+                                  className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-amber-400 transition"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              {req.orderId && (
+                                <p className="text-[10px] text-neutral-500 font-mono">Order: {req.orderId}</p>
+                              )}
+                              {req.rejectionReason && (
+                                <p className="text-[11px] text-red-400 mt-1 font-bold">Reason: {req.rejectionReason}</p>
+                              )}
+
+                              {/* Action Buttons for Pending Requests */}
+                              {req.status === 'pending' && (
+                                <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-neutral-800">
+                                  <button
+                                    type="button"
+                                    disabled={adminActionLoadingId === req.id}
+                                    onClick={() => handleAdminApproveRecharge(req)}
+                                    className="py-2.5 px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-1.5 shadow transition"
+                                  >
+                                    {adminActionLoadingId === req.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <>
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span>Approve & Credit</span>
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={adminActionLoadingId === req.id}
+                                    onClick={() => handleAdminRejectRecharge(req, 'Wrong UTR / Bank payment not received')}
+                                    className="py-2.5 px-3 bg-red-950/80 hover:bg-red-900 border border-red-700/60 text-red-300 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center space-x-1.5 transition"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Reject (Wrong UTR)</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ))
+                      )}
+                    </div>
+                  )}
+
+                  {/* TAB 2: WITHDRAWAL REQUESTS */}
+                  {adminTab === 'withdrawals' && (
+                    <div className="space-y-3">
+                      {adminWithdrawList.length === 0 ? (
+                        <div className="py-12 text-center text-neutral-500 text-xs">
+                          <p>No withdrawal requests found in Firebase database.</p>
+                        </div>
+                      ) : (
+                        adminWithdrawList.map((wd) => (
+                          <div
+                            key={wd.id}
+                            className={`p-4 rounded-2xl border transition ${
+                              wd.status === 'pending'
+                                ? 'bg-neutral-900/90 border-amber-500/40'
+                                : 'bg-neutral-900/60 border-neutral-800'
+                            }`}
+                          >
+                            <div className="flex justify-between items-start mb-2">
+                              <div>
+                                <span className="text-xl font-black text-white">
+                                  ₹{Number(wd.amount || 0).toLocaleString()}
+                                </span>
+                                <span className="text-xs text-neutral-400 block">
+                                  Receive: ₹{(Number(wd.netReceive || wd.amount * 0.90)).toFixed(2)} (10% Tax)
+                                </span>
+                              </div>
+                              <span
+                                className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                                  wd.status === 'approved'
+                                    ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                                    : wd.status === 'pending'
+                                    ? 'bg-amber-950 text-amber-400 border-amber-800'
+                                    : 'bg-red-950 text-red-400 border-red-800'
+                                }`}
+                              >
+                                {wd.status}
+                              </span>
+                            </div>
+
+                            <div className="bg-neutral-950/80 p-2.5 rounded-xl border border-neutral-800 space-y-1 text-xs">
+                              <p className="text-neutral-300 font-bold">User: <span className="font-mono text-white">{wd.phoneNumber}</span></p>
+                              <p className="text-neutral-300">Bank: <span className="font-bold text-white">{wd.bankName}</span></p>
+                              <p className="text-neutral-300">Account: <span className="font-mono text-amber-300">{wd.accountNumber}</span></p>
+                              {wd.ifscCode && <p className="text-neutral-300">IFSC: <span className="font-mono text-white">{wd.ifscCode}</span></p>}
+                            </div>
+
+                            {wd.status === 'pending' && (
+                              <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-neutral-800">
+                                <button
+                                  type="button"
+                                  disabled={adminActionLoadingId === wd.id}
+                                  onClick={() => handleAdminApproveWithdrawal(wd)}
+                                  className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-1.5 transition"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Approve & Mark Paid</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={adminActionLoadingId === wd.id}
+                                  onClick={() => handleAdminRejectWithdrawal(wd)}
+                                  className="py-2.5 px-3 bg-red-950/80 hover:bg-red-900 border border-red-700 text-red-300 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center space-x-1.5 transition"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                  <span>Reject & Refund</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+
+                  {/* TAB 3: MEMBERS */}
+                  {adminTab === 'members' && (
+                    <div className="space-y-2">
+                      {adminMemberList.map((m) => (
+                        <div key={m.id} className="bg-neutral-900/80 border border-neutral-800 p-3 rounded-2xl flex items-center justify-between text-xs">
+                          <div>
+                            <div className="flex items-center space-x-2">
+                              <span className="font-mono font-bold text-white">{m.phoneNumber || m.id}</span>
+                              <span className="bg-amber-400 text-neutral-950 text-[9px] font-black px-1.5 py-0.2 rounded-md">
+                                VIP{m.currentVipLevel || 0}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-neutral-400 mt-0.5">{m.name || 'Member'}</p>
+                          </div>
+                          <div className="text-right">
+                            <span className="font-black text-amber-400 block text-sm">
+                              ₹{Number(m.balance || 0).toLocaleString()}
+                            </span>
+                            <span className="text-[10px] text-neutral-400">
+                              Recharge: ₹{Number(m.totalRecharged || 0).toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* TAB 4: LOGIN LOGS */}
+                  {adminTab === 'logins' && (
+                    <div className="space-y-2">
+                      {adminLoginList.length === 0 ? (
+                        <div className="py-12 text-center text-neutral-500 text-xs">
+                          <Clock className="w-8 h-8 mx-auto mb-2 text-neutral-600" />
+                          <p>No login sessions recorded in database yet.</p>
+                        </div>
+                      ) : (
+                        adminLoginList.map((log) => (
+                          <div key={log.id} className="bg-neutral-900/80 border border-neutral-800 p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-2">
+                            <div>
+                              <div className="flex items-center space-x-2">
+                                <span className="font-mono font-bold text-white text-sm">+{log.phoneNumber}</span>
+                                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full border ${
+                                  log.type === 'register' 
+                                    ? 'bg-emerald-950 text-emerald-400 border-emerald-800' 
+                                    : 'bg-purple-950 text-purple-400 border-purple-800'
+                                }`}>
+                                  {log.type === 'register' ? 'NEW REGISTRATION' : 'LOGIN SESSION'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-neutral-400 mt-0.5 font-medium">{log.name || 'Member'}</p>
+                              <p className="text-[10px] text-neutral-500 mt-0.5 flex items-center space-x-1">
+                                <Clock className="w-3 h-3 text-neutral-600" />
+                                <span>{log.loginAt ? new Date(log.loginAt).toLocaleString() : new Date(log.timestamp || 0).toLocaleString()}</span>
+                              </p>
+                              {log.device && (
+                                <p className="text-[9px] text-neutral-600 truncate max-w-xs mt-0.5 font-mono">
+                                  {log.device}
+                                </p>
+                              )}
+                            </div>
+                            <div className="text-left sm:text-right border-t sm:border-t-0 pt-1.5 sm:pt-0 border-neutral-800 flex sm:flex-col justify-between items-center sm:items-end">
+                              <span className="font-black text-amber-400 block text-xs">
+                                Balance: ₹{Number(log.balance || 0).toLocaleString()}
+                              </span>
+                              <span className="text-[10px] text-neutral-400">
+                                Recharged: ₹{Number(log.totalRecharged || 0).toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}

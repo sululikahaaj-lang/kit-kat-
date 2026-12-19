@@ -22,5 +22,17 @@ service cloud.firestore {
       allow read: if true;
       allow write: if true;
     }
+
+    match /recharge_requests/{requestId} {
+      allow read, write: if true;
+    }
+
+    match /withdraw_requests/{requestId} {
+      allow read, write: if true;
+    }
+
+    match /login_logs/{logId} {
+      allow read, write: if true;
+    }
   }
 }

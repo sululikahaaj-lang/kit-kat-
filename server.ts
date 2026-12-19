@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import QRCode from 'qrcode';
 
@@ -219,28 +220,103 @@ async function startServer() {
     });
   });
 
-  // 2. Database Catalog & Logos API
+  // Verified Database QR Thumbnails for all devices, phones, and members
+  const DATABASE_QR_THUMBNAILS = [
+    {
+      amount: 285,
+      title: '₹285 Product A',
+      subtitle: 'Daily ₹245 / 30 Days',
+      upiId: 'diskakhan@fam',
+      merchantName: 'KitKat VIP',
+      qrImage: '/assets/aistudio/qr_285.png',
+      badge: 'STARTER'
+    },
+    {
+      amount: 520,
+      title: '₹520 Product B',
+      subtitle: 'Daily ₹1,565 / 7 Days',
+      upiId: 'diskakhan@fam',
+      merchantName: 'KitKat VIP',
+      qrImage: '/assets/aistudio/qr_520.png',
+      badge: 'POPULAR'
+    },
+    {
+      amount: 720,
+      title: '₹720 Offer Plan',
+      subtitle: 'Daily ₹4,354 / 2 Days',
+      upiId: 'diskakhan@fam',
+      merchantName: 'KitKat VIP',
+      qrImage: '/assets/aistudio/qr_720.png',
+      badge: 'HOT OFFER'
+    },
+    {
+      amount: 1000,
+      title: '₹1,000 VIP Vault',
+      subtitle: 'Instant Returns 24H',
+      upiId: 'diskakhan@fam',
+      merchantName: 'KitKat VIP',
+      qrImage: '/assets/aistudio/qr_1000.png',
+      badge: '1K VIP'
+    },
+    {
+      amount: 2000,
+      title: '₹2,000 Royal Vault',
+      subtitle: 'High Yield Executive',
+      upiId: 'diskakhan@fam',
+      merchantName: 'KitKat VIP',
+      qrImage: '/assets/aistudio/qr_2000.png',
+      badge: '2K VIP'
+    },
+    {
+      amount: 4000,
+      title: '₹4,000 4K Sovereign',
+      subtitle: 'Daily ₹22,000 / 7 Days',
+      upiId: 'diskakhan@fam',
+      merchantName: 'KitKat VIP',
+      qrImage: '/assets/aistudio/qr_4000.png',
+      badge: '4K HIGH RECHARGE'
+    },
+    {
+      amount: 4785,
+      title: '₹4,785 Supreme Vault',
+      subtitle: 'Max Profit Sovereign Plan',
+      upiId: 'diskakhan@fam',
+      merchantName: 'KitKat VIP',
+      qrImage: '/assets/aistudio/qr_4785.png',
+      badge: 'VIP SUPREME'
+    }
+  ];
+
+  // 2. Database Catalog, Logos & QR Thumbnails API
   app.get('/api/database/catalog', (_req, res) => {
     res.json({
       success: true,
       plans: DATABASE_PLANS,
       logos: DATABASE_LOGOS,
+      qrs: DATABASE_QR_THUMBNAILS,
+      merchantUpi: 'diskakhan@fam',
       timestamp: Date.now()
     });
   });
 
-// Amount-specific QR mappings per user instructions:
-// 720 -> IMG_5207_4864d11d.jpeg
-// 285 -> IMG_5208_b9abed99.jpeg
-// 520 -> IMG_5209_2ff707da.jpeg
-// 4000 (High recharge 4K) -> kitkat_user_qr.png (User's Official QR)
-const AMOUNT_SPECIFIC_QRS: Record<number, string> = {
-  720: '/assets/aistudio/IMG_5207_4864d11d.jpeg',
-  285: '/assets/aistudio/IMG_5208_b9abed99.jpeg',
-  520: '/assets/aistudio/IMG_5209_2ff707da.jpeg',
-  4000: '/assets/aistudio/kitkat_user_qr.png', // high recharge 4k add my qr
-  4785: '/assets/aistudio/kitkat_user_qr.png',
-};
+  app.get('/api/database/qrs', (_req, res) => {
+    res.json({
+      success: true,
+      merchantUpi: 'diskakhan@fam',
+      qrs: DATABASE_QR_THUMBNAILS
+    });
+  });
+
+  // Amount-specific QR mappings with fallback to generated high-res QR files:
+  const AMOUNT_SPECIFIC_QRS: Record<number, string> = {
+    285: '/assets/aistudio/qr_285.png',
+    520: '/assets/aistudio/qr_520.png',
+    720: '/assets/aistudio/qr_720.png',
+    1000: '/assets/aistudio/qr_1000.png',
+    2000: '/assets/aistudio/qr_2000.png',
+    4000: '/assets/aistudio/qr_4000.png',
+    4785: '/assets/aistudio/qr_4785.png',
+  };
 
   // 3. Payment Gateway: Create Dynamic Payment Order with Dynamic & Amount-Specific QR
   const handleCreateOrder = async (req: express.Request, res: express.Response) => {
@@ -254,8 +330,11 @@ const AMOUNT_SPECIFIC_QRS: Record<number, string> = {
 
       const orderId = `ORD${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
       const remark = `T01${Math.random().toString(36).substring(2, 8).toLowerCase()}`;
-      const merchantUpi = '9352351017@superyes';
-      const merchantName = 'KitKatOfficial';
+      const roundedAmount = Math.round(amount);
+      
+      // Universal Merchant UPI ID diskakhan@fam as explicitly requested by user
+      const merchantUpi = 'diskakhan@fam';
+      const merchantName = 'KitKat VIP';
 
       // Standard Indian UPI Intent format with custom amount and transaction reference
       const upiUrl = `upi://pay?pa=${merchantUpi}&pn=${encodeURIComponent(merchantName)}&am=${amount.toFixed(2)}&cu=INR&tr=${orderId}&tn=${remark}`;
@@ -272,15 +351,7 @@ const AMOUNT_SPECIFIC_QRS: Record<number, string> = {
       });
 
       // Select amount-specific QR code or fallback to dynamic QR
-      const roundedAmount = Math.round(amount);
-      let qrImageUrl = AMOUNT_SPECIFIC_QRS[roundedAmount];
-      // High recharge 4K or greater uses user's official QR code ("my qr")
-      if (!qrImageUrl && roundedAmount >= 4000) {
-        qrImageUrl = '/assets/aistudio/kitkat_user_qr.png';
-      }
-      if (!qrImageUrl) {
-        qrImageUrl = qrDataUrl;
-      }
+      let qrImageUrl = AMOUNT_SPECIFIC_QRS[roundedAmount] || `/api/payment/qr-image/${roundedAmount}`;
 
       const order: PaymentOrder = {
         orderId,
@@ -423,7 +494,7 @@ const AMOUNT_SPECIFIC_QRS: Record<number, string> = {
       const amount = req.query.amount ? parseFloat(String(req.query.amount)) : 0;
       const remark = String(req.query.remark || 'T01pay');
       
-      const targetUpi = upiUrl || `upi://pay?pa=9352351017@superyes&pn=KitKatOfficial&am=${amount.toFixed(2)}&cu=INR&tn=${remark}`;
+      const targetUpi = upiUrl || `upi://pay?pa=diskakhan@fam&pn=KitKatVIP&am=${amount.toFixed(2)}&cu=INR&tn=${remark}`;
       const qrBuffer = await QRCode.toBuffer(targetUpi, {
         errorCorrectionLevel: 'H',
         margin: 2,
@@ -442,22 +513,57 @@ const AMOUNT_SPECIFIC_QRS: Record<number, string> = {
     }
   });
 
-  // 6. Direct QR Image Stream Endpoint for 100% Reliability on All Phones and Devices
-  app.get('/api/payment/qr-image/:amount', (req, res) => {
+  // 6. Direct QR Image Stream Endpoint with 100% Reliability on All Phones and Devices
+  app.get('/api/payment/qr-image/:amount', async (req, res) => {
     try {
-      const amt = parseInt(req.params.amount, 10);
-      let filePath = path.resolve(__dirname, 'public/assets/aistudio/kitkat_user_qr.png');
-      if (amt === 720) {
-        filePath = path.resolve(__dirname, 'public/assets/aistudio/IMG_5207_4864d11d.jpeg');
-      } else if (amt === 285) {
-        filePath = path.resolve(__dirname, 'public/assets/aistudio/IMG_5208_b9abed99.jpeg');
-      } else if (amt === 520) {
-        filePath = path.resolve(__dirname, 'public/assets/aistudio/IMG_5209_2ff707da.jpeg');
+      const amt = parseInt(req.params.amount, 10) || 720;
+      
+      // Check priority clean static files first
+      const candidatePaths = [
+        path.resolve(__dirname, `public/assets/aistudio/qr_${amt}.png`),
+        amt === 720 ? path.resolve(__dirname, 'public/assets/aistudio/IMG_5207_4864d11d.jpeg') : '',
+        amt === 285 ? path.resolve(__dirname, 'public/assets/aistudio/IMG_5208_b9abed99.jpeg') : '',
+        amt === 520 ? path.resolve(__dirname, 'public/assets/aistudio/IMG_5209_2ff707da.jpeg') : '',
+        amt === 1000 ? path.resolve(__dirname, 'public/assets/aistudio/IMG_5368_f01ac17c.png') : '',
+        amt === 2000 ? path.resolve(__dirname, 'public/assets/aistudio/IMG_5369_5c01b90c.png') : '',
+        amt === 4000 ? path.resolve(__dirname, 'public/assets/aistudio/IMG_5370_3aadc67d.png') : '',
+        amt === 4785 ? path.resolve(__dirname, 'public/assets/aistudio/IMG_5371_964e8c43.png') : '',
+        path.resolve(__dirname, 'public/assets/aistudio/kitkat_user_qr.png')
+      ].filter(Boolean);
+
+      for (const p of candidatePaths) {
+        if (p && fs.existsSync(p)) {
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+          return res.sendFile(p);
+        }
       }
+
+      // If no pre-rendered file is found on disk, generate high-res QR buffer dynamically on the fly
+      const dynamicUpi = `upi://pay?pa=diskakhan@fam&pn=KitKatVIP&am=${amt.toFixed(2)}&cu=INR&tn=VIPRecharge${amt}`;
+      const buffer = await QRCode.toBuffer(dynamicUpi, {
+        errorCorrectionLevel: 'H',
+        margin: 2,
+        scale: 9,
+        color: { dark: '#111827', light: '#ffffff' }
+      });
+
+      res.setHeader('Content-Type', 'image/png');
       res.setHeader('Cache-Control', 'public, max-age=86400');
-      return res.sendFile(filePath);
+      return res.send(buffer);
     } catch (err) {
-      return res.redirect('/assets/aistudio/kitkat_user_qr.png');
+      console.error('Error streaming QR image:', err);
+      // Absolute fallback: generate a valid QR code buffer for diskakhan@fam
+      try {
+        const fallbackBuf = await QRCode.toBuffer('upi://pay?pa=diskakhan@fam&pn=KitKatVIP&am=720.00&cu=INR&tn=KitKat', {
+          errorCorrectionLevel: 'H',
+          margin: 2,
+          scale: 8
+        });
+        res.setHeader('Content-Type', 'image/png');
+        return res.send(fallbackBuf);
+      } catch {
+        return res.status(500).send('Error');
+      }
     }
   });
 
