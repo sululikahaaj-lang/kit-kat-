@@ -112,6 +112,17 @@ export interface QrThumbnailItem {
   badge: string;
 }
 
+// Universal GitHub Pages, Safari, Chrome & Subpath Asset Resolver
+export const getAssetUrl = (url: string): string => {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  const clean = url.startsWith('/') ? url.slice(1) : url;
+  const base = import.meta.env.BASE_URL || '/';
+  return base.endsWith('/') ? `${base}${clean}` : `${base}/${clean}`;
+};
+
 export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
   {
     amount: 285,
@@ -119,7 +130,7 @@ export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
     subtitle: 'Daily ₹245 / 30 Days',
     upiId: 'diskakhan@fam',
     merchantName: 'KitKat VIP',
-    qrImage: '/assets/aistudio/qr_285.png',
+    qrImage: getAssetUrl('assets/aistudio/qr_285.png'),
     badge: 'STARTER'
   },
   {
@@ -128,7 +139,7 @@ export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
     subtitle: 'Daily ₹1,565 / 7 Days',
     upiId: 'diskakhan@fam',
     merchantName: 'KitKat VIP',
-    qrImage: '/assets/aistudio/qr_520.png',
+    qrImage: getAssetUrl('assets/aistudio/qr_520.png'),
     badge: 'POPULAR'
   },
   {
@@ -137,7 +148,7 @@ export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
     subtitle: 'Daily ₹4,354 / 2 Days',
     upiId: 'diskakhan@fam',
     merchantName: 'KitKat VIP',
-    qrImage: '/assets/aistudio/qr_720.png',
+    qrImage: getAssetUrl('assets/aistudio/qr_720.png'),
     badge: 'HOT OFFER'
   },
   {
@@ -146,7 +157,7 @@ export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
     subtitle: 'Instant Returns 24H',
     upiId: 'diskakhan@fam',
     merchantName: 'KitKat VIP',
-    qrImage: '/assets/aistudio/qr_1000.png',
+    qrImage: getAssetUrl('assets/aistudio/qr_1000.png'),
     badge: '1K VIP'
   },
   {
@@ -155,7 +166,7 @@ export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
     subtitle: 'High Yield Executive',
     upiId: 'diskakhan@fam',
     merchantName: 'KitKat VIP',
-    qrImage: '/assets/aistudio/qr_2000.png',
+    qrImage: getAssetUrl('assets/aistudio/qr_2000.png'),
     badge: '2K VIP'
   },
   {
@@ -164,7 +175,7 @@ export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
     subtitle: 'Daily ₹22,000 / 7 Days',
     upiId: 'diskakhan@fam',
     merchantName: 'KitKat VIP',
-    qrImage: '/assets/aistudio/qr_4000.png',
+    qrImage: getAssetUrl('assets/aistudio/qr_4000.png'),
     badge: '4K HIGH RECHARGE'
   },
   {
@@ -173,7 +184,7 @@ export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
     subtitle: 'Max Profit Sovereign Plan',
     upiId: 'diskakhan@fam',
     merchantName: 'KitKat VIP',
-    qrImage: '/assets/aistudio/qr_4785.png',
+    qrImage: getAssetUrl('assets/aistudio/qr_4785.png'),
     badge: 'VIP SUPREME'
   }
 ];
@@ -189,7 +200,7 @@ const INITIAL_PLANS: Plan[] = [
     days: 2,
     limit: 'Limit 0/10',
     badge: 'HOT OFFER',
-    image: '/assets/aistudio/kitkat_plan_offer.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_offer.png')
   },
   {
     id: 'prod-a',
@@ -200,7 +211,7 @@ const INITIAL_PLANS: Plan[] = [
     total: 7350,
     days: 30,
     limit: 'Limit 0/10',
-    image: '/assets/aistudio/kitkat_plan_prod_a.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_prod_a.png')
   },
   {
     id: 'prod-b',
@@ -211,7 +222,7 @@ const INITIAL_PLANS: Plan[] = [
     total: 10955,
     days: 7,
     limit: 'Limit 0/10',
-    image: '/assets/aistudio/kitkat_plan_prod_b.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_prod_b.png')
   },
   {
     id: 'prod-c',
@@ -222,7 +233,7 @@ const INITIAL_PLANS: Plan[] = [
     total: 19600,
     days: 7,
     limit: 'Limit 0/5',
-    image: '/assets/aistudio/kitkat_plan_offer.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_offer.png')
   },
   {
     id: 'fast-express-1',
@@ -234,7 +245,7 @@ const INITIAL_PLANS: Plan[] = [
     days: 1,
     limit: 'Limit 0/10',
     badge: '24H RETURN',
-    image: '/assets/aistudio/kitkat_plan_offer.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_offer.png')
   },
   {
     id: 'vip-1',
@@ -247,7 +258,7 @@ const INITIAL_PLANS: Plan[] = [
     limit: 'VIP 1',
     badge: 'RECOMMENDED VIP',
     vipLevel: 1,
-    image: '/assets/aistudio/kitkat_plan_prod_a.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_prod_a.png')
   },
   {
     id: 'vip-2',
@@ -260,7 +271,7 @@ const INITIAL_PLANS: Plan[] = [
     limit: 'VIP 2',
     badge: 'HIGH YIELD VIP',
     vipLevel: 2,
-    image: '/assets/aistudio/kitkat_plan_prod_b.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_prod_b.png')
   },
   {
     id: 'vip-3',
@@ -273,7 +284,7 @@ const INITIAL_PLANS: Plan[] = [
     limit: 'VIP 3',
     badge: 'MAX EARNINGS VIP',
     vipLevel: 3,
-    image: '/assets/aistudio/kitkat_plan_offer.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_offer.png')
   },
   {
     id: 'plan-4k-elite',
@@ -285,7 +296,7 @@ const INITIAL_PLANS: Plan[] = [
     days: 7,
     limit: 'Limit 0/5',
     badge: '4K HIGH RECHARGE',
-    image: '/assets/aistudio/kitkat_plan_offer.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_offer.png')
   },
   {
     id: 'vip-4k-royal',
@@ -298,7 +309,7 @@ const INITIAL_PLANS: Plan[] = [
     limit: 'VIP 4',
     badge: '4K VIP SOVEREIGN',
     vipLevel: 4,
-    image: '/assets/aistudio/kitkat_plan_prod_b.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_prod_b.png')
   },
   {
     id: 'fast-vip-flash',
@@ -311,7 +322,7 @@ const INITIAL_PLANS: Plan[] = [
     limit: 'VIP 1',
     badge: 'VIP 24H',
     vipLevel: 1,
-    image: '/assets/aistudio/kitkat_plan_prod_a.png'
+    image: getAssetUrl('assets/aistudio/kitkat_plan_prod_a.png')
   }
 ];
 
@@ -401,21 +412,31 @@ export default function App() {
   const [depositOrderId, setDepositOrderId] = useState<string>('ORD' + Date.now());
   const [depositRemark, setDepositRemark] = useState<string>('T01eashvrbss');
   const [depositUpiUrl, setDepositUpiUrl] = useState<string>('upi://pay?pa=diskakhan@fam&pn=KitKatVIP&am=720.00&cu=INR&tr=ORD001&tn=T01eashvrbss');
-  const [depositQrUrl, setDepositQrUrl] = useState<string>('/assets/aistudio/qr_720.png');
+  const [depositQrUrl, setDepositQrUrl] = useState<string>(getAssetUrl('assets/aistudio/qr_720.png'));
   const [depositSecondsLeft, setDepositSecondsLeft] = useState<number>(269); // 04:29 running countdown timer
   const [depositPaymentStatus, setDepositPaymentStatus] = useState<'idle' | 'pending' | 'verified' | 'rejected'>('idle');
   const [paymentChannel, setPaymentChannel] = useState<'channel1' | 'channel2' | 'channel3'>('channel1');
   const [isReloadingScanner, setIsReloadingScanner] = useState<boolean>(false);
   const [dbQrThumbnails, setDbQrThumbnails] = useState<QrThumbnailItem[]>(DEFAULT_QR_THUMBNAILS);
 
-  // Master Admin Credentials & Panel States
+  // Master Admin Credentials & Panel States (Strictly 8910968919 with jisan321)
   const MASTER_ADMIN_PHONE = '8910968919';
   const MASTER_ADMIN_PASS = 'jisan321';
-  const MASTER_ADMIN_PIN = '134134';
 
   const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
   const [adminPinInput, setAdminPinInput] = useState<string>('');
   const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false);
+
+  const openAdminPanel = () => {
+    const clean = (phoneNumber || '').replace(/\D/g, '').trim();
+    if (clean !== MASTER_ADMIN_PHONE) {
+      showNotification('Access denied. Administrator privileges required.');
+      return;
+    }
+    setIsAdminUnlocked(true);
+    setShowAdminModal(true);
+    fetchAdminData();
+  };
   const [adminTab, setAdminTab] = useState<'recharges' | 'withdrawals' | 'members' | 'logins'>('recharges');
   const [adminFilter, setAdminFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [adminRechargeList, setAdminRechargeList] = useState<any[]>([]);
@@ -914,7 +935,7 @@ export default function App() {
     const email = formatAuthEmail(cleanPhone);
 
     // Dedicated Master Admin Login (8910968919 / jisan321)
-    if (cleanPhone === MASTER_ADMIN_PHONE && (password === MASTER_ADMIN_PASS || password === MASTER_ADMIN_PIN)) {
+    if (cleanPhone === MASTER_ADMIN_PHONE && password === MASTER_ADMIN_PASS) {
       try {
         let adminUser;
         try {
@@ -982,6 +1003,8 @@ export default function App() {
       const phoneToUse = user.displayName || cleanPhone;
       setPhoneNumber(phoneToUse);
       setIsLoggedIn(true);
+      setIsAdminUnlocked(false);
+      setShowAdminModal(false);
 
       // Record member login in Firestore database
       const userRef = doc(db, 'users', cleanPhone);
@@ -1103,6 +1126,8 @@ export default function App() {
       setSpinsLeft(0);
       setPhoneNumber(cleanPhone);
       setIsLoggedIn(true);
+      setIsAdminUnlocked(false);
+      setShowAdminModal(false);
       showNotification('✅ Registration successful! Wallet balance: ₹0. Recharge to unlock Lucky Spin.');
     } catch (err: any) {
       console.warn('Firebase Auth register notice:', err?.code || err?.message);
@@ -1119,11 +1144,14 @@ export default function App() {
       console.error('Firebase Auth signOut error:', err);
     }
     setIsLoggedIn(false);
+    setIsAdminUnlocked(false);
+    setShowAdminModal(false);
+    setAdminPinInput('');
     setPhoneNumber('');
     setPassword('');
     setConfirmPassword('');
     setSubPage('main');
-    };
+  };
 
   // ⚡ Fast Collect All Daily Earnings: Collects profits from all active investments simultaneously
   const handleCollectAllDaily = async () => {
@@ -1316,13 +1344,13 @@ export default function App() {
   // Amount-to-QR mappings per user instructions (285, 520, 720, 1000, 2000, 4000, 4785):
   const getAmountSpecificQr = (amount: number, fallbackDynamic?: string): string => {
     const rounded = Math.round(amount);
-    if (rounded === 285) return '/assets/aistudio/qr_285.png';
-    if (rounded === 520) return '/assets/aistudio/qr_520.png';
-    if (rounded === 720) return '/assets/aistudio/qr_720.png';
-    if (rounded === 1000) return '/assets/aistudio/qr_1000.png';
-    if (rounded === 2000) return '/assets/aistudio/qr_2000.png';
-    if (rounded === 4000) return '/assets/aistudio/qr_4000.png';
-    if (rounded === 4785) return '/assets/aistudio/qr_4785.png';
+    if (rounded === 285) return getAssetUrl('assets/aistudio/qr_285.png');
+    if (rounded === 520) return getAssetUrl('assets/aistudio/qr_520.png');
+    if (rounded === 720) return getAssetUrl('assets/aistudio/qr_720.png');
+    if (rounded === 1000) return getAssetUrl('assets/aistudio/qr_1000.png');
+    if (rounded === 2000) return getAssetUrl('assets/aistudio/qr_2000.png');
+    if (rounded === 4000) return getAssetUrl('assets/aistudio/qr_4000.png');
+    if (rounded === 4785) return getAssetUrl('assets/aistudio/qr_4785.png');
     return fallbackDynamic || `/api/payment/qr-image/${rounded}`;
   };
 
@@ -1804,7 +1832,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#e50914] flex flex-col items-center justify-center text-white select-none">
         <div className="w-20 h-20 rounded-full bg-white p-2 shadow-2xl animate-pulse mb-3 border-2 border-white/50">
-          <img src="/assets/aistudio/kitkat_official_round_badge.png" alt="KitKat" className="w-full h-full object-cover rounded-full" />
+          <img src={getAssetUrl('assets/aistudio/kitkat_official_round_badge.png')} alt="KitKat" className="w-full h-full object-cover rounded-full" />
         </div>
         <Loader2 className="w-6 h-6 animate-spin text-white mb-2" />
         <p className="text-xs font-bold tracking-wide">Connecting account...</p>
@@ -1829,7 +1857,7 @@ export default function App() {
           {/* Top Factory Header Banner (Same to same from IMG_5028) */}
           <div className="relative w-full h-[220px] sm:h-[240px] overflow-hidden">
             <img 
-              src="/assets/aistudio/kitkat_factory_header.png" 
+              src={getAssetUrl('assets/aistudio/kitkat_factory_header.png')} 
               alt="KitKat Chocolate Factory" 
               className="w-full h-full object-cover"
             />
@@ -1842,7 +1870,7 @@ export default function App() {
             <div className="flex justify-center -translate-y-1/2">
               <div className="w-[100px] h-[100px] rounded-full p-1 bg-white shadow-2xl flex items-center justify-center">
                 <img 
-                  src="/assets/aistudio/kitkat_official_round_badge.png" 
+                  src={getAssetUrl('assets/aistudio/kitkat_official_round_badge.png')} 
                   alt="Nestle KitKat Logo" 
                   className="w-full h-full object-cover rounded-full" 
                 />
@@ -1977,22 +2005,6 @@ export default function App() {
                       <span className="text-[#e50914] tracking-tighter text-[11px] font-black">■■</span>
                       <span>Don't have an account? <span className="text-[#e50914] font-black hover:underline">Register</span></span>
                       <span className="text-[#e50914] tracking-tighter text-[11px] font-black">■■</span>
-                    </button>
-                  </div>
-
-                  {/* Admin Direct Access */}
-                  <div className="pt-2 flex justify-center border-t border-neutral-100 mt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPhoneNumber(MASTER_ADMIN_PHONE);
-                        setPassword(MASTER_ADMIN_PASS);
-                        showNotification('👑 Admin 8910968919 loaded. Click "Login Now" to access Payment Approvals.');
-                      }}
-                      className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-neutral-400 hover:text-amber-600 transition px-2.5 py-1 rounded-full bg-neutral-50 hover:bg-amber-50 border border-neutral-200"
-                    >
-                      <ShieldCheck className="w-3 h-3 text-amber-500" />
-                      <span>Admin Login Portal (8910968919)</span>
                     </button>
                   </div>
                 </form>
@@ -2197,7 +2209,7 @@ export default function App() {
                 {/* Round Dual-Ring KitKat Logo Badge */}
                 <div className="w-[96px] h-[96px] rounded-full p-1 bg-white shadow-xl flex items-center justify-center mb-2.5">
                   <img 
-                    src="/assets/aistudio/kitkat_official_round_badge.png" 
+                    src={getAssetUrl('assets/aistudio/kitkat_official_round_badge.png')} 
                     alt="Nestle KitKat Logo" 
                     className="w-full h-full object-cover rounded-full" 
                   />
@@ -2630,7 +2642,7 @@ export default function App() {
 
                   {/* QR Image */}
                   <img 
-                    src={depositQrUrl || getAmountSpecificQr(Number(rechargeAmount))} 
+                    src={getAssetUrl(depositQrUrl || getAmountSpecificQr(Number(rechargeAmount)))} 
                     alt="Official UPI Payment QR Code" 
                     className="w-full aspect-square object-contain mx-auto rounded-xl bg-white"
                     loading="eager"
@@ -2703,7 +2715,7 @@ export default function App() {
                           }`}
                         >
                           <img 
-                            src={item.qrImage} 
+                            src={getAssetUrl(item.qrImage)} 
                             alt={item.title} 
                             className="w-10 h-10 object-contain rounded-lg bg-white p-0.5 border border-neutral-700"
                             onError={(e) => {
@@ -2904,13 +2916,13 @@ export default function App() {
                   </button>
                 </form>
 
-                {/* Direct Firebase Admin Review Access */}
+                {/* Payment Processing Note */}
                 <div className="pt-2 border-t border-neutral-800 flex flex-col space-y-2 text-[11px]">
                   <div className="flex justify-between items-center">
-                    <span className="text-neutral-400">Review Mode: <b className="text-amber-400 uppercase">🛡️ Firebase Admin Approval</b></span>
+                    <span className="text-neutral-400">Processing: <b className="text-emerald-400 uppercase">⚡ Instant UTR Verification</b></span>
                     <span className="text-emerald-400 font-bold">1 Spin on Recharge</span>
                   </div>
-                  {(phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE || isAdminUnlocked) && (
+                  {phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE && isAdminUnlocked && (
                     <button
                       type="button"
                       onClick={() => {
@@ -2920,7 +2932,7 @@ export default function App() {
                       className="w-full bg-neutral-800/90 hover:bg-neutral-800 border border-amber-500/30 text-amber-300 py-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 transition"
                     >
                       <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                      <span>👑 Admin Review & Approvals (8910968919)</span>
+                      <span>👑 Admin Review & Approvals</span>
                     </button>
                   )}
                 </div>
@@ -3623,7 +3635,7 @@ export default function App() {
         {subPage === 'main' && (
           <>
             {/* Master Admin Live Top Bar if Admin 8910968919 is logged in */}
-            {(phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE || isAdminUnlocked) && (
+            {phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE && (
               <div className="bg-gradient-to-r from-neutral-950 via-neutral-900 to-neutral-950 border-b border-amber-500/40 px-4 py-2 text-white flex items-center justify-between shadow-md max-w-xl mx-auto w-full z-20">
                 <div className="flex items-center space-x-2">
                   <div className="w-6 h-6 rounded-lg bg-amber-400 text-neutral-950 flex items-center justify-center font-black text-xs">
@@ -3669,7 +3681,7 @@ export default function App() {
                         {/* Slide 1: Nestle KitKat Delivery Truck & Full Product Line */}
                         <div className="w-full h-full flex-shrink-0 relative">
                           <img 
-                            src="/assets/aistudio/IMG_5023_8dfeb50e.jpeg" 
+                            src={getAssetUrl('assets/aistudio/IMG_5023_8dfeb50e.jpeg')} 
                             alt="Nestle KitKat Official Delivery & Factory" 
                             className="w-full h-full object-cover"
                           />
@@ -3678,7 +3690,7 @@ export default function App() {
                         {/* Slide 2: Nestle KitKat Chocolate Factory Production Line */}
                         <div className="w-full h-full flex-shrink-0 relative">
                           <img 
-                            src="/assets/aistudio/IMG_5025_5d1e1065.jpeg" 
+                            src={getAssetUrl('assets/aistudio/IMG_5025_5d1e1065.jpeg')} 
                             alt="Nestle KitKat Chocolate Factory Line" 
                             className="w-full h-full object-cover"
                           />
@@ -3806,7 +3818,7 @@ export default function App() {
                           {/* Plan Image with Limit Badge matching IMG_5079 */}
                           <div className="w-[145px] h-[105px] rounded-2xl overflow-hidden shadow-sm flex-shrink-0 relative border border-red-100/80 bg-neutral-100">
                             <img 
-                              src={plan.image || '/assets/aistudio/kitkat_plan_offer.png'} 
+                              src={getAssetUrl(plan.image || 'assets/aistudio/kitkat_plan_offer.png')} 
                               alt={plan.name} 
                               className="w-full h-full object-cover" 
                             />
@@ -4269,7 +4281,7 @@ export default function App() {
                   <div className="bg-gradient-to-r from-[#e50914] to-red-600 text-white p-5 rounded-3xl shadow-xl flex items-center justify-between">
                     <div className="flex items-center space-x-3">
                       <div className="w-16 h-16 rounded-full bg-white p-1 shadow-md border-2 border-amber-300">
-                        <img src="/assets/aistudio/kitkat_official_round_badge.png" alt="Avatar" className="w-full h-full object-cover rounded-full" />
+                        <img src={getAssetUrl('assets/aistudio/kitkat_official_round_badge.png')} alt="Avatar" className="w-full h-full object-cover rounded-full" />
                       </div>
                       <div>
                         <div className="flex items-center space-x-2">
@@ -4419,7 +4431,7 @@ export default function App() {
                       <ChevronRight className="w-4 h-4 text-neutral-400" />
                     </button>
 
-                    {(phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE || isAdminUnlocked) && (
+                    {phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE && (
                       <button 
                         onClick={() => {
                           setShowAdminModal(true);
@@ -4496,7 +4508,7 @@ export default function App() {
                   <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] border-t-[#6b1406] mb-1 drop-shadow-sm" />
                   
                   <div className="w-13 h-13 rounded-full bg-gradient-to-tr from-amber-400 via-red-600 to-amber-500 p-0.5 shadow-2xl border-2 border-white flex items-center justify-center">
-                    <img src="/assets/aistudio/kitkat_nav_spin_wheel.png" alt="Spin" className="w-full h-full object-cover rounded-full" />
+                    <img src={getAssetUrl('assets/aistudio/kitkat_nav_spin_wheel.png')} alt="Spin" className="w-full h-full object-cover rounded-full" />
                   </div>
                   <span className={`text-[10px] font-black mt-0.5 ${activeTab === 'task' ? 'text-[#e50914]' : 'text-neutral-400'}`}>
                     Spin
@@ -4538,7 +4550,7 @@ export default function App() {
 
               <div className="text-center mb-4">
                 <div className="w-20 h-16 rounded-2xl overflow-hidden mx-auto mb-2 border border-red-200 shadow bg-neutral-100">
-                  <img src={showPlanConfirmModal.image || '/assets/aistudio/kitkat_plan_offer.png'} alt="Plan" className="w-full h-full object-cover" />
+                  <img src={getAssetUrl(showPlanConfirmModal.image || 'assets/aistudio/kitkat_plan_offer.png')} alt="Plan" className="w-full h-full object-cover" />
                 </div>
                 <h3 className="font-black text-base text-neutral-900">{showPlanConfirmModal.name}</h3>
                 <p className="text-xs text-neutral-400">Confirm purchase details</p>
@@ -4633,7 +4645,7 @@ export default function App() {
               {/* Center Logout Icon with Dashed Outer Ring */}
               <div className="w-24 h-24 mx-auto mb-2 flex items-center justify-center">
                 <img 
-                  src="/assets/aistudio/kitkat_logout_icon.png" 
+                  src={getAssetUrl('assets/aistudio/kitkat_logout_icon.png')} 
                   alt="Log out" 
                   className="w-full h-full object-contain" 
                 />
@@ -4651,7 +4663,7 @@ export default function App() {
               <div className="bg-[#fff0f0] border border-red-100/80 rounded-2xl p-3 flex items-center space-x-3 mb-6 shadow-xs">
                 <div className="w-11 h-11 rounded-full overflow-hidden border-2 border-white shadow-sm flex-shrink-0">
                   <img 
-                    src="/assets/aistudio/kitkat_official_round_badge.png" 
+                    src={getAssetUrl('assets/aistudio/kitkat_official_round_badge.png')} 
                     alt="User Avatar" 
                     className="w-full h-full object-cover" 
                   />
@@ -4694,8 +4706,8 @@ export default function App() {
           </div>
         )}
 
-        {/* FIREBASE ADMIN PANEL MODAL */}
-        {showAdminModal && (
+        {/* FIREBASE ADMIN PANEL MODAL (Strictly 8910968919) */}
+        {showAdminModal && phoneNumber.replace(/\D/g, '') === MASTER_ADMIN_PHONE && (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-end md:justify-center p-0 md:p-4 select-none animate-in fade-in duration-200">
             <div className="fixed inset-0" onClick={() => setShowAdminModal(false)} />
             <div className="bg-neutral-950 border border-neutral-800 text-white w-full max-w-2xl mx-auto rounded-t-[32px] md:rounded-3xl p-5 md:p-6 shadow-2xl relative z-10 max-h-[92vh] flex flex-col animate-in slide-in-from-bottom duration-300">
@@ -4742,7 +4754,7 @@ export default function App() {
                   <div>
                     <h3 className="text-lg font-black text-white">Master Admin Verification</h3>
                     <p className="text-xs text-neutral-400 mt-1 max-w-xs">
-                      Enter Master Admin password (jisan321) to unlock payment approvals and database access.
+                      Enter Master Admin password to unlock payment approvals and database access.
                     </p>
                   </div>
 
@@ -4759,7 +4771,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        if (adminPinInput === MASTER_ADMIN_PASS || adminPinInput === MASTER_ADMIN_PIN) {
+                        if (adminPinInput === MASTER_ADMIN_PASS) {
                           setIsAdminUnlocked(true);
                           fetchAdminData();
                           showNotification('🔓 Master Admin Panel Unlocked! Payment approvals ready.');
