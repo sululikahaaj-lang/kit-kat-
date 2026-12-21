@@ -2,9 +2,11 @@ name: Deploy KitKat Website
 
 on:
   push:
+
     branches:
-      - main
-      - master
+
+      - main-branch
+
   workflow_dispatch:
 
 permissions:
