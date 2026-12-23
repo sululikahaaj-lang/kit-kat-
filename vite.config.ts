@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig(() => {
   return {
-    base: './',
+    base: '/kit-kat-',
 
     plugins: [
       react(),
@@ -19,39 +19,48 @@ export default defineConfig(() => {
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
+
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
+
           const distDir = path.resolve(__dirname, 'dist');
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
+
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {
               recursive: true,
               force: true,
             });
           }
-          // Generate 404.html copy for GitHub Pages SPA smooth routing
+
+          // Generate 404.html for GitHub Pages
           const indexHtml = path.resolve(distDir, 'index.html');
           const notFoundHtml = path.resolve(distDir, '404.html');
+
           if (fs.existsSync(indexHtml)) {
             fs.copyFileSync(indexHtml, notFoundHtml);
           }
-          // Ensure .nojekyll exists in dist for GitHub Pages
+
+          // Ensure .nojekyll exists
           const nojekyllPath = path.resolve(distDir, '.nojekyll');
           fs.writeFileSync(nojekyllPath, '');
         },
       },
     ],
+
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
     },
+
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };
 });
+
