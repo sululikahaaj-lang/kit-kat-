@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig(() => {
   return {
-    base: '/kit-kat-',
+    base: '/kit-kat-/',
 
     plugins: [
       react(),
