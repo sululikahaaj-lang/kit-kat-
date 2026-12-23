@@ -9,9 +9,19 @@ import { defineConfig } from 'vite';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export default defineConfig(() => {
-  return {
-    base: '/kit-kat-/',
+export const getAssetUrl = (url: string): string => {
+  if (!url) return '';
+
+  if (/^(https?:|data:|blob:)/i.test(url)) {
+    return url;
+  }
+
+  const clean = url
+    .replace(/^\/+/, '')
+    .replace(/^\.\/+/, '');
+
+  return `${import.meta.env.BASE_URL}${clean}`;
+};
 
     plugins: [
       react(),
