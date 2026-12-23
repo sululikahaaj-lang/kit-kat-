@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig(() => {
   return {
-    base:  '/kit-kat-/',
+    base: './',
 
     plugins: [
       react(),
@@ -38,6 +38,9 @@ export default defineConfig(() => {
           if (fs.existsSync(indexHtml)) {
             fs.copyFileSync(indexHtml, notFoundHtml);
           }
+          // Ensure .nojekyll exists in dist for GitHub Pages
+          const nojekyllPath = path.resolve(distDir, '.nojekyll');
+          fs.writeFileSync(nojekyllPath, '');
         },
       },
     ],

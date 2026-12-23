@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { db, auth } from './firebase';
-import { doc, getDoc, setDoc, collection, getDocs, addDoc, updateDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, getDocs, addDoc, updateDoc, onSnapshot, deleteDoc } from 'firebase/firestore';
 import QRCode from 'qrcode';
 import {
   createUserWithEmailAndPassword,
@@ -103,6 +103,7 @@ interface Transaction {
 }
 
 export interface QrThumbnailItem {
+  id?: string;
   amount: number;
   title: string;
   subtitle: string;
@@ -110,7 +111,35 @@ export interface QrThumbnailItem {
   merchantName: string;
   qrImage: string;
   badge: string;
+  createdAt?: string;
 }
+
+// In-memory cache for dynamic UPI QR data URLs to ensure 100% offline & cross-device reliability
+const qrDataUrlCache = new Map<string, string>();
+
+export const getOrGenerateQrDataUrl = async (amount: number, upiId: string = 'diskakhan@fam', remark?: string): Promise<string> => {
+  const rounded = Math.round(amount);
+  const cleanUpi = (upiId || 'diskakhan@fam').trim();
+  const key = `${rounded}_${cleanUpi}_${remark || 'default'}`;
+  if (qrDataUrlCache.has(key)) {
+    return qrDataUrlCache.get(key)!;
+  }
+  const cleanRemark = remark || `KitKat${rounded}`;
+  const upiUrl = `upi://pay?pa=${cleanUpi}&pn=KitKatVIP&am=${rounded.toFixed(2)}&cu=INR&tn=${cleanRemark}`;
+  try {
+    const dataUrl = await QRCode.toDataURL(upiUrl, {
+      errorCorrectionLevel: 'H',
+      margin: 2,
+      scale: 8,
+      color: { dark: '#1e0506', light: '#ffffff' }
+    });
+    qrDataUrlCache.set(key, dataUrl);
+    return dataUrl;
+  } catch (err) {
+    console.error('Error generating client QR data URL:', err);
+    return '';
+  }
+};
 
 // Universal GitHub Pages, Safari, Chrome & Subpath Asset Resolver
 export const getAssetUrl = (url: string): string => {
@@ -118,9 +147,41 @@ export const getAssetUrl = (url: string): string => {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
     return url;
   }
-  const clean = url.startsWith('/') ? url.slice(1) : url;
-  const base = import.meta.env.BASE_URL || '/';
+  let clean = url.trim();
+  if (clean.startsWith('/')) clean = clean.slice(1);
+  if (clean.startsWith('./')) clean = clean.slice(2);
+  const base = import.meta.env.BASE_URL || './';
   return base.endsWith('/') ? `${base}${clean}` : `${base}/${clean}`;
+};
+
+// Cross-browser safe clipboard helper (supports iOS Safari, Chrome, and non-HTTPS fallback)
+export const safeCopy = async (text: string): Promise<boolean> => {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // try fallback below
+  }
+  try {
+    if (typeof document !== 'undefined') {
+      const el = document.createElement('textarea');
+      el.value = text;
+      el.setAttribute('readonly', '');
+      el.style.position = 'fixed';
+      el.style.top = '0';
+      el.style.left = '-9999px';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.focus();
+      el.select();
+      const success = document.execCommand('copy');
+      document.body.removeChild(el);
+      return success;
+    }
+  } catch {}
+  return false;
 };
 
 export const DEFAULT_QR_THUMBNAILS: QrThumbnailItem[] = [
@@ -437,7 +498,15 @@ export default function App() {
     setShowAdminModal(true);
     fetchAdminData();
   };
-  const [adminTab, setAdminTab] = useState<'recharges' | 'withdrawals' | 'members' | 'logins'>('recharges');
+  const [adminTab, setAdminTab] = useState<'recharges' | 'withdrawals' | 'members' | 'logins' | 'thumbnails'>('recharges');
+  const [newThumbAmount, setNewThumbAmount] = useState<string>('');
+  const [newThumbTitle, setNewThumbTitle] = useState<string>('');
+  const [newThumbSubtitle, setNewThumbSubtitle] = useState<string>('');
+  const [newThumbUpiId, setNewThumbUpiId] = useState<string>('diskakhan@fam');
+  const [newThumbMerchant, setNewThumbMerchant] = useState<string>('KitKat VIP');
+  const [newThumbBadge, setNewThumbBadge] = useState<string>('VIP');
+  const [newThumbQrImage, setNewThumbQrImage] = useState<string>('');
+  const [isSavingThumbnail, setIsSavingThumbnail] = useState<boolean>(false);
   const [adminFilter, setAdminFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [adminRechargeList, setAdminRechargeList] = useState<any[]>([]);
   const [adminWithdrawList, setAdminWithdrawList] = useState<any[]>([]);
@@ -557,9 +626,15 @@ export default function App() {
     return `00:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Maintain user login sessions using onAuthStateChanged
+  // Maintain user login sessions using onAuthStateChanged with safety timeout
   useEffect(() => {
+    // Safety fallback: Never keep screen stuck on connecting account past 2.5s
+    const authTimeout = setTimeout(() => {
+      setIsAuthInitializing(false);
+    }, 2500);
+
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      clearTimeout(authTimeout);
       if (currentUser) {
         let phone = '';
         if (currentUser.displayName && currentUser.displayName.trim()) {
@@ -580,7 +655,10 @@ export default function App() {
       setIsAuthInitializing(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      clearTimeout(authTimeout);
+      unsubscribe();
+    };
   }, []);
 
   // Load user data from Firestore when logged in
@@ -701,6 +779,60 @@ export default function App() {
       }
     };
     loadCustomPlans();
+  }, []);
+
+  // Seed initial 7 verified QR thumbnails into Firestore database if empty
+  const seedDatabaseThumbnails = async () => {
+    try {
+      const qrCol = collection(db, 'qr_thumbnails');
+      for (const item of DEFAULT_QR_THUMBNAILS) {
+        const docRef = doc(qrCol, `qr_${item.amount}`);
+        await setDoc(docRef, {
+          amount: item.amount,
+          title: item.title,
+          subtitle: item.subtitle,
+          upiId: item.upiId || 'diskakhan@fam',
+          merchantName: item.merchantName || 'KitKat VIP',
+          qrImage: item.qrImage,
+          badge: item.badge,
+          createdAt: new Date().toISOString()
+        }, { merge: true });
+      }
+    } catch (err) {
+      console.warn('Notice seeding database thumbnails:', err);
+    }
+  };
+
+  // Real-time Firestore sync for Database QR Thumbnails across all devices & members
+  useEffect(() => {
+    const qrCol = collection(db, 'qr_thumbnails');
+    const unsubscribe = onSnapshot(qrCol, async (snapshot) => {
+      if (!snapshot.empty) {
+        const loaded: QrThumbnailItem[] = [];
+        snapshot.forEach((d) => {
+          const data = d.data();
+          loaded.push({
+            id: d.id,
+            amount: Number(data.amount),
+            title: data.title || `₹${data.amount}`,
+            subtitle: data.subtitle || '',
+            upiId: data.upiId || 'diskakhan@fam',
+            merchantName: data.merchantName || 'KitKat VIP',
+            qrImage: data.qrImage || '',
+            badge: data.badge || 'VIP',
+            createdAt: data.createdAt
+          });
+        });
+        loaded.sort((a, b) => a.amount - b.amount);
+        setDbQrThumbnails(loaded);
+      } else {
+        await seedDatabaseThumbnails();
+      }
+    }, (err) => {
+      console.warn('Notice onSnapshot qr_thumbnails:', err);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const syncUserToCloud = async (newBal: number, newRechBal: number, newTotRech: number, newTotWith: number, newVip: number, newSpins: number) => {
@@ -1344,6 +1476,12 @@ export default function App() {
   // Amount-to-QR mappings per user instructions (285, 520, 720, 1000, 2000, 4000, 4785):
   const getAmountSpecificQr = (amount: number, fallbackDynamic?: string): string => {
     const rounded = Math.round(amount);
+    // 1. Check live database thumbnails from Firestore
+    const dbMatch = dbQrThumbnails.find((t) => t.amount === rounded);
+    if (dbMatch && dbMatch.qrImage) {
+      return getAssetUrl(dbMatch.qrImage);
+    }
+    // 2. Verified asset files
     if (rounded === 285) return getAssetUrl('assets/aistudio/qr_285.png');
     if (rounded === 520) return getAssetUrl('assets/aistudio/qr_520.png');
     if (rounded === 720) return getAssetUrl('assets/aistudio/qr_720.png');
@@ -1351,7 +1489,7 @@ export default function App() {
     if (rounded === 2000) return getAssetUrl('assets/aistudio/qr_2000.png');
     if (rounded === 4000) return getAssetUrl('assets/aistudio/qr_4000.png');
     if (rounded === 4785) return getAssetUrl('assets/aistudio/qr_4785.png');
-    return fallbackDynamic || `/api/payment/qr-image/${rounded}`;
+    return fallbackDynamic || getAssetUrl('assets/aistudio/qr_720.png');
   };
 
   const handleRechargeContinue = async (e?: React.FormEvent) => {
@@ -1434,32 +1572,67 @@ export default function App() {
   const handleReloadScanner = async () => {
     setIsReloadingScanner(true);
     try {
-      const amt = parseFloat(rechargeAmount) || 720;
-      const resp = await fetch('/api/payment/reload-scanner', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amt, phoneNumber, channel: paymentChannel })
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data && data.order) {
-          setDepositOrderId(data.order.orderId);
-          setDepositRemark(data.order.remark);
-          setDepositUpiUrl(data.order.upiUrl);
-          const selectedQr = data.order.qrImageUrl || getAmountSpecificQr(amt, data.order.qrDataUrl);
-          setDepositQrUrl(selectedQr);
+      // 1. Re-sync database thumbnails from Firestore
+      try {
+        const qrCol = collection(db, 'qr_thumbnails');
+        const snap = await getDocs(qrCol);
+        if (!snap.empty) {
+          const loaded: QrThumbnailItem[] = [];
+          snap.forEach((d) => {
+            const data = d.data();
+            loaded.push({
+              id: d.id,
+              amount: Number(data.amount),
+              title: data.title || `₹${data.amount}`,
+              subtitle: data.subtitle || '',
+              upiId: data.upiId || 'diskakhan@fam',
+              merchantName: data.merchantName || 'KitKat VIP',
+              qrImage: data.qrImage || '',
+              badge: data.badge || 'VIP',
+              createdAt: data.createdAt
+            });
+          });
+          loaded.sort((a, b) => a.amount - b.amount);
+          setDbQrThumbnails(loaded);
+        } else {
+          await seedDatabaseThumbnails();
         }
+      } catch (dbErr) {
+        console.warn('Database thumbnail re-sync note:', dbErr);
       }
+
+      // 2. Generate fresh order & QR session
+      const amt = parseFloat(rechargeAmount) || 720;
+      const freshOrderId = `ORD${Date.now()}`;
+      const freshRemark = 'T01' + Math.random().toString(36).substring(2, 8).toLowerCase();
+      const upiUrl = `upi://pay?pa=diskakhan@fam&pn=KitKatVIP&am=${amt.toFixed(2)}&cu=INR&tr=${freshOrderId}&tn=${freshRemark}`;
+      
+      let generatedQr = '';
+      try {
+        generatedQr = await QRCode.toDataURL(upiUrl, {
+          errorCorrectionLevel: 'H',
+          margin: 2,
+          scale: 8,
+          color: { dark: '#1e0506', light: '#ffffff' }
+        });
+      } catch {
+        generatedQr = getAmountSpecificQr(amt);
+      }
+
+      setDepositOrderId(freshOrderId);
+      setDepositRemark(freshRemark);
+      setDepositUpiUrl(upiUrl);
+      setDepositQrUrl(generatedQr || getAmountSpecificQr(amt));
       setDepositSecondsLeft(269); // Reset countdown timer to 04:29
       setDepositPaymentStatus('idle');
       setVerificationMessage(null);
-      showNotification('🔄 Scanner reloaded with fresh payment session!');
+      showNotification('🔄 Scanner & Database Thumbnails reloaded! Ready for all devices.');
     } catch (err) {
       setDepositSecondsLeft(269);
       setVerificationMessage(null);
-      showNotification('🔄 Scanner reloaded!');
+      showNotification('🔄 Scanner reloaded with fresh QR!');
     } finally {
-      setTimeout(() => setIsReloadingScanner(false), 500);
+      setTimeout(() => setIsReloadingScanner(false), 400);
     }
   };
 
@@ -1741,6 +1914,61 @@ export default function App() {
       showNotification('Failed to reject withdrawal.');
     } finally {
       setAdminActionLoadingId(null);
+    }
+  };
+
+  const handleSaveDatabaseThumbnail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(newThumbAmount);
+    if (!amt || isNaN(amt) || amt < 10) {
+      showNotification('Please enter a valid amount.');
+      return;
+    }
+    if (!newThumbTitle.trim()) {
+      showNotification('Please enter a thumbnail title.');
+      return;
+    }
+    setIsSavingThumbnail(true);
+    try {
+      const roundedAmt = Math.round(amt);
+      const docRef = doc(db, 'qr_thumbnails', `qr_${roundedAmt}`);
+      let imgPath = newThumbQrImage.trim();
+      if (!imgPath) {
+        imgPath = getAmountSpecificQr(roundedAmt);
+      }
+      await setDoc(docRef, {
+        amount: roundedAmt,
+        title: newThumbTitle.trim(),
+        subtitle: newThumbSubtitle.trim() || 'Instant Returns 24H',
+        upiId: (newThumbUpiId || 'diskakhan@fam').trim(),
+        merchantName: (newThumbMerchant || 'KitKat VIP').trim(),
+        qrImage: imgPath,
+        badge: (newThumbBadge || 'VIP').trim().toUpperCase(),
+        createdAt: new Date().toISOString()
+      }, { merge: true });
+
+      setNewThumbAmount('');
+      setNewThumbTitle('');
+      setNewThumbSubtitle('');
+      setNewThumbQrImage('');
+      showNotification(`✅ ₹${roundedAmt.toLocaleString()} QR Thumbnail saved to Database! Synced to all devices.`);
+      await fetchAdminData();
+    } catch (err) {
+      console.error('Error saving database thumbnail:', err);
+      showNotification('Failed to save thumbnail to database.');
+    } finally {
+      setIsSavingThumbnail(false);
+    }
+  };
+
+  const handleDeleteDatabaseThumbnail = async (id: string, amount: number) => {
+    try {
+      await deleteDoc(doc(db, 'qr_thumbnails', id || `qr_${amount}`));
+      showNotification(`🗑️ ₹${amount} Thumbnail deleted from database.`);
+      await fetchAdminData();
+    } catch (err) {
+      console.error('Error deleting thumbnail:', err);
+      showNotification('Failed to delete thumbnail.');
     }
   };
 
@@ -2398,6 +2626,84 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Database QR Thumbnails Gallery & Scanner Reload (Supports all devices & live Firestore sync) */}
+              <div className="bg-white rounded-[28px] p-5 shadow-sm border border-neutral-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2 text-neutral-900 font-black text-xs uppercase tracking-wider">
+                    <div className="w-6 h-6 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                      <QrCode className="w-3.5 h-3.5" />
+                    </div>
+                    <span>Database QR Thumbnails</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleReloadScanner}
+                    disabled={isReloadingScanner}
+                    className="text-[10px] font-black text-amber-700 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-full border border-amber-200/80 flex items-center space-x-1 transition active:scale-95"
+                    title="Reload QR thumbnails from database"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isReloadingScanner ? 'animate-spin' : ''}`} />
+                    <span>{isReloadingScanner ? 'Reloading...' : 'Reload Thumbnails'}</span>
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-neutral-500 font-medium leading-relaxed">
+                  Select a verified database preset below to load its official QR code directly into the scanner.
+                </p>
+
+                {/* Horizontal Scrolling Thumbnails Strip */}
+                <div className="flex space-x-3 overflow-x-auto pb-2 pt-1 no-scrollbar -mx-1 px-1">
+                  {(dbQrThumbnails && dbQrThumbnails.length > 0 ? dbQrThumbnails : DEFAULT_QR_THUMBNAILS).map((thumb) => {
+                    const isSelected = Number(rechargeAmount) === Number(thumb.amount);
+                    return (
+                      <div
+                        key={thumb.id || thumb.amount}
+                        onClick={() => setRechargeAmount(String(thumb.amount))}
+                        className={`min-w-[125px] w-[125px] p-2.5 rounded-2xl border transition-all cursor-pointer flex flex-col items-center text-center relative select-none ${
+                          isSelected
+                            ? 'border-red-500 bg-red-50/70 shadow-md ring-2 ring-red-400/50 scale-[1.02]'
+                            : 'border-neutral-200/90 hover:border-neutral-300 bg-white hover:bg-neutral-50/50 shadow-xs'
+                        }`}
+                      >
+                        {/* Badge */}
+                        <div className="absolute top-1.5 right-1.5 bg-neutral-900 text-amber-300 text-[8px] font-black px-1.5 py-0.2 rounded-full uppercase tracking-tighter">
+                          {thumb.badge || 'VIP'}
+                        </div>
+
+                        {/* Thumbnail QR Image Preview */}
+                        <div className="w-14 h-14 bg-white rounded-xl border border-neutral-100 p-1 mb-2 shadow-xs flex items-center justify-center overflow-hidden">
+                          <img
+                            src={getAssetUrl(thumb.qrImage) || getAmountSpecificQr(thumb.amount)}
+                            alt={`₹${thumb.amount} QR`}
+                            className="w-full h-full object-contain"
+                            loading="lazy"
+                            onError={async (e) => {
+                              try {
+                                const fallback = await getOrGenerateQrDataUrl(thumb.amount, thumb.upiId || 'diskakhan@fam');
+                                if (fallback) e.currentTarget.src = fallback;
+                              } catch {}
+                            }}
+                          />
+                        </div>
+
+                        <span className="font-black text-xs text-neutral-900 leading-tight">
+                          ₹{Number(thumb.amount).toLocaleString()}
+                        </span>
+                        <span className="text-[9px] text-neutral-400 font-medium truncate w-full mt-0.5">
+                          {thumb.title.replace(`₹${thumb.amount}`, '').trim() || 'Official Plan'}
+                        </span>
+
+                        <span className={`mt-2 text-[9px] font-black px-2 py-0.5 rounded-full w-full uppercase tracking-wider ${
+                          isSelected ? 'bg-[#e50914] text-white' : 'bg-neutral-100 text-neutral-600'
+                        }`}>
+                          {isSelected ? 'Selected' : 'Select'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Payment Channel Selection with Official Logos */}
               <div className="bg-white rounded-[28px] p-5 shadow-sm border border-neutral-100 space-y-3">
                 <div className="flex items-center justify-between">
@@ -2573,8 +2879,8 @@ export default function App() {
                 </div>
                 <button 
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(depositRemark || 'T01eashvrbss');
+                  onClick={async () => {
+                    await safeCopy(depositRemark || 'T01eashvrbss');
                     showNotification('Remark copied!');
                   }}
                   className="text-amber-400 hover:text-amber-300 bg-neutral-800 hover:bg-neutral-700 p-2 rounded-xl transition border border-neutral-700"
@@ -2647,9 +2953,12 @@ export default function App() {
                     className="w-full aspect-square object-contain mx-auto rounded-xl bg-white"
                     loading="eager"
                     decoding="sync"
-                    onError={(e) => {
-                      const amt = Number(rechargeAmount);
-                      e.currentTarget.src = `/api/payment/qr-image/${amt || 720}`;
+                    onError={async (e) => {
+                      const amt = Number(rechargeAmount) || 720;
+                      try {
+                        const fallback = await getOrGenerateQrDataUrl(amt, 'diskakhan@fam', depositRemark);
+                        if (fallback) e.currentTarget.src = fallback;
+                      } catch {}
                     }}
                   />
 
@@ -2718,8 +3027,11 @@ export default function App() {
                             src={getAssetUrl(item.qrImage)} 
                             alt={item.title} 
                             className="w-10 h-10 object-contain rounded-lg bg-white p-0.5 border border-neutral-700"
-                            onError={(e) => {
-                              e.currentTarget.src = `/api/payment/qr-image/${item.amount}`;
+                            onError={async (e) => {
+                              try {
+                                const fallback = await getOrGenerateQrDataUrl(item.amount, item.upiId || 'diskakhan@fam');
+                                if (fallback) e.currentTarget.src = fallback;
+                              } catch {}
                             }}
                           />
                           <div className="min-w-[70px]">
@@ -2757,9 +3069,9 @@ export default function App() {
                     </a>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         const targetUpi = 'diskakhan@fam';
-                        navigator.clipboard.writeText(targetUpi);
+                        await safeCopy(targetUpi);
                         showNotification(`UPI ID ${targetUpi} copied!`);
                       }}
                       className="flex-1 bg-neutral-800 hover:bg-neutral-700 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-1.5 border border-neutral-700 transition"
@@ -2781,9 +3093,9 @@ export default function App() {
                   </div>
                   <button 
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       const targetUpi = 'diskakhan@fam';
-                      navigator.clipboard.writeText(targetUpi);
+                      await safeCopy(targetUpi);
                       showNotification(`UPI ID ${targetUpi} copied!`);
                     }}
                     className="text-amber-400 hover:text-amber-300 bg-neutral-700 p-1.5 rounded-xl transition"
@@ -2800,8 +3112,8 @@ export default function App() {
                   </div>
                   <button 
                     type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(depositOrderId);
+                    onClick={async () => {
+                      await safeCopy(depositOrderId);
                       showNotification('Order ID copied!');
                     }}
                     className="text-amber-400 hover:text-amber-300 bg-neutral-700 p-1.5 rounded-xl transition"
@@ -3964,6 +4276,197 @@ export default function App() {
                       ))}
                     </div>
                   )}
+
+                  {/* TAB 5: DATABASE QR THUMBNAILS & SCANNER MANAGER */}
+                  {adminTab === 'thumbnails' && (
+                    <div className="space-y-4">
+                      {/* Top Action Header */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-neutral-900/90 border border-neutral-800 p-3.5 rounded-2xl">
+                        <div>
+                          <h4 className="font-black text-amber-300 text-sm flex items-center space-x-1.5">
+                            <QrCode className="w-4 h-4" />
+                            <span>Database QR Thumbnails ({dbQrThumbnails.length})</span>
+                          </h4>
+                          <p className="text-[11px] text-neutral-400">
+                            Synced via Firestore to all devices, phones, and members in real time.
+                          </p>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <button
+                            type="button"
+                            onClick={seedDatabaseThumbnails}
+                            className="text-[11px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 px-3 py-1.5 rounded-xl border border-neutral-700 transition"
+                          >
+                            Restore 7 Defaults
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleReloadScanner}
+                            disabled={isReloadingScanner}
+                            className="text-[11px] font-black bg-amber-400 hover:bg-amber-300 text-neutral-950 px-3 py-1.5 rounded-xl transition flex items-center space-x-1"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${isReloadingScanner ? 'animate-spin' : ''}`} />
+                            <span>Reload Scanner</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Add Database Thumbnail Form */}
+                      <div className="bg-neutral-900/90 border border-neutral-800 p-4 rounded-2xl space-y-3">
+                        <div className="flex items-center space-x-2">
+                          <div className="w-6 h-6 rounded-lg bg-amber-400/20 text-amber-400 flex items-center justify-center font-bold text-xs">
+                            +
+                          </div>
+                          <h5 className="font-black text-white text-xs">Add Database Thumbnail</h5>
+                        </div>
+
+                        <form onSubmit={handleSaveDatabaseThumbnail} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <label className="text-[10px] text-neutral-400 font-bold block mb-1">Amount (₹) *</label>
+                            <input
+                              type="number"
+                              value={newThumbAmount}
+                              onChange={(e) => setNewThumbAmount(e.target.value)}
+                              placeholder="e.g. 5000"
+                              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white font-bold placeholder:text-neutral-600 focus:outline-none focus:border-amber-400"
+                              required
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-neutral-400 font-bold block mb-1">Title *</label>
+                            <input
+                              type="text"
+                              value={newThumbTitle}
+                              onChange={(e) => setNewThumbTitle(e.target.value)}
+                              placeholder="e.g. ₹5,000 Sovereign Vault"
+                              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white font-bold placeholder:text-neutral-600 focus:outline-none focus:border-amber-400"
+                              required
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-neutral-400 font-bold block mb-1">Subtitle</label>
+                            <input
+                              type="text"
+                              value={newThumbSubtitle}
+                              onChange={(e) => setNewThumbSubtitle(e.target.value)}
+                              placeholder="e.g. Daily ₹25,000 / 7 Days"
+                              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white font-bold placeholder:text-neutral-600 focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-neutral-400 font-bold block mb-1">Badge</label>
+                            <input
+                              type="text"
+                              value={newThumbBadge}
+                              onChange={(e) => setNewThumbBadge(e.target.value)}
+                              placeholder="e.g. 5K VIP, HOT OFFER"
+                              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white font-bold placeholder:text-neutral-600 focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-neutral-400 font-bold block mb-1">UPI ID</label>
+                            <input
+                              type="text"
+                              value={newThumbUpiId}
+                              onChange={(e) => setNewThumbUpiId(e.target.value)}
+                              placeholder="diskakhan@fam"
+                              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white font-bold placeholder:text-neutral-600 focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-neutral-400 font-bold block mb-1">QR Image Path (Optional)</label>
+                            <input
+                              type="text"
+                              value={newThumbQrImage}
+                              onChange={(e) => setNewThumbQrImage(e.target.value)}
+                              placeholder="e.g. assets/aistudio/qr_5000.png"
+                              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white font-bold placeholder:text-neutral-600 focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2 pt-1">
+                            <button
+                              type="submit"
+                              disabled={isSavingThumbnail}
+                              className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 text-neutral-950 font-black rounded-xl text-xs uppercase tracking-wider transition shadow-lg active:scale-98 disabled:opacity-50"
+                            >
+                              {isSavingThumbnail ? 'Saving to Database...' : '➕ Add Thumbnail to Database'}
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+
+                      {/* Current Database Thumbnails List */}
+                      <div className="space-y-2">
+                        <h5 className="font-black text-xs text-neutral-400 uppercase tracking-wider px-1">
+                          Current Database Thumbnails ({dbQrThumbnails.length})
+                        </h5>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {dbQrThumbnails.map((thumb) => (
+                            <div
+                              key={thumb.amount}
+                              className="bg-neutral-900/90 border border-neutral-800 p-3 rounded-2xl flex items-center justify-between"
+                            >
+                              <div className="flex items-center space-x-3">
+                                <div className="w-12 h-12 rounded-xl bg-white p-1 border border-neutral-700 flex-shrink-0">
+                                  <img
+                                    src={getAssetUrl(thumb.qrImage)}
+                                    alt={thumb.title}
+                                    className="w-full h-full object-contain rounded"
+                                    onError={async (e) => {
+                                      try {
+                                        const fallback = await getOrGenerateQrDataUrl(thumb.amount, thumb.upiId);
+                                        if (fallback) e.currentTarget.src = fallback;
+                                      } catch {}
+                                    }}
+                                  />
+                                </div>
+                                <div>
+                                  <div className="flex items-center space-x-1.5">
+                                    <span className="font-black text-amber-400 text-sm">₹{thumb.amount}</span>
+                                    <span className="text-[9px] bg-neutral-800 text-amber-300 font-bold px-1.5 py-0.2 rounded">
+                                      {thumb.badge}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-white font-bold">{thumb.title}</p>
+                                  <p className="text-[9px] text-neutral-400 font-mono">{thumb.upiId || 'diskakhan@fam'}</p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center space-x-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRechargeAmount(thumb.amount.toString());
+                                    setDepositQrUrl(thumb.qrImage || getAmountSpecificQr(thumb.amount));
+                                    showNotification(`Previewing ₹${thumb.amount} in Scanner.`);
+                                  }}
+                                  className="p-1.5 bg-neutral-800 hover:bg-neutral-700 text-amber-400 rounded-lg text-[10px] font-bold"
+                                  title="Preview in Scanner"
+                                >
+                                  Preview
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteDatabaseThumbnail(thumb.id || `qr_${thumb.amount}`, thumb.amount)}
+                                  className="p-1.5 bg-red-950/80 hover:bg-red-900 text-red-400 rounded-lg text-[10px]"
+                                  title="Delete from Database"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -4053,8 +4556,8 @@ export default function App() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(phoneNumber ? phoneNumber.slice(-6) : '736762');
+                        onClick={async () => {
+                          await safeCopy(phoneNumber ? phoneNumber.slice(-6) : '736762');
                           showNotification('Invitation code copied to clipboard!');
                         }}
                         className="bg-neutral-200 hover:bg-neutral-300 text-neutral-800 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1"
@@ -4074,9 +4577,9 @@ export default function App() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           const link = typeof window !== 'undefined' ? `${window.location.origin}?ref=${phoneNumber ? phoneNumber.slice(-6) : '736762'}` : 'https://kitkat-airpay.app?ref=736762';
-                          navigator.clipboard.writeText(link);
+                          await safeCopy(link);
                           showNotification('Referral link copied!');
                         }}
                         className="bg-[#e50914] hover:bg-red-700 text-white px-3.5 py-2 rounded-xl text-xs font-black shadow transition flex-shrink-0 flex items-center space-x-1 active:scale-95"
@@ -4235,9 +4738,9 @@ export default function App() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           const link = typeof window !== 'undefined' ? `${window.location.origin}?ref=${phoneNumber ? phoneNumber.slice(-6) : '736762'}` : 'https://kitkat-airpay.app?ref=736762';
-                          navigator.clipboard.writeText(link);
+                          await safeCopy(link);
                           showNotification('Referral link copied! Share it with friends.');
                         }}
                         className="mt-3 bg-[#e50914] hover:bg-red-700 text-white px-4 py-2 rounded-xl font-bold text-xs shadow transition active:scale-95"
@@ -4866,6 +5369,17 @@ export default function App() {
                     >
                       <span>Login Logs ({adminLoginList.length})</span>
                     </button>
+                    <button
+                      onClick={() => setAdminTab('thumbnails')}
+                      className={`pb-2 transition flex items-center space-x-1.5 flex-shrink-0 ${
+                        adminTab === 'thumbnails'
+                          ? 'text-amber-400 border-b-2 border-amber-400 font-black'
+                          : 'text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      <QrCode className="w-3.5 h-3.5 text-amber-400" />
+                      <span>QR Thumbnails ({dbQrThumbnails.length})</span>
+                    </button>
                   </div>
 
                   {/* TAB 1: RECHARGE REQUESTS */}
@@ -4951,9 +5465,9 @@ export default function App() {
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
                                     if (req.utrNumber) {
-                                      navigator.clipboard.writeText(req.utrNumber);
+                                      await safeCopy(req.utrNumber);
                                       showNotification('UTR copied to clipboard!');
                                     }
                                   }}

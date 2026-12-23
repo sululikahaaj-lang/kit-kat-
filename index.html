@@ -1,16 +1,44 @@
-
-
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>KitKat Daily Wealth & Lucky Spin</title>
-    <meta name="description" content="KitKat official investment and lucky spin earnings app" />
+    <meta name="description" content="KitKat official daily investment plans, fast earnings, and 3D Lucky Spin wheel." />
+    <meta name="theme-color" content="#e50914" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <link rel="icon" type="image/png" href="./assets/aistudio/kitkat_nav_spin_wheel.png" />
   </head>
   <body class="bg-[#fff5f5] text-neutral-900 antialiased overflow-x-hidden selection:bg-red-500 selection:text-white">
-    <div id="root"></div>
-    <script type="module" src="./src/main.tsx"></script>
+    <div id="root">
+      <!-- Instant pre-mount loader: guarantees no blank white screen on Safari, Chrome, or mobile -->
+      <div id="kitkat-initial-loader" style="min-height: 100vh; background-color: #fff5f5; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: center;">
+        <div style="width: 64px; height: 64px; border-radius: 50%; background: #ffebee; display: flex; align-items: center; justify-content: center; font-size: 32px; margin-bottom: 16px; box-shadow: 0 4px 14px rgba(229,9,20,0.18);">
+          🍫
+        </div>
+        <h1 style="font-size: 20px; font-weight: 900; color: #1e0506; margin: 0 0 6px; letter-spacing: -0.02em;">
+          KitKat Daily Wealth
+        </h1>
+        <p style="font-size: 13px; color: #737373; margin: 0 0 20px; max-width: 290px; line-height: 1.45;">
+          Loading official investment plans & lucky spin...
+        </p>
+        <div style="width: 32px; height: 32px; border: 3px solid #fecdd3; border-top-color: #e50914; border-radius: 50%; animation: kitkatSpin 0.75s linear infinite;"></div>
+        <style>
+          @keyframes kitkatSpin { to { transform: rotate(360deg); } }
+        </style>
+      </div>
+    </div>
+    <script>
+      // Global load error catcher to prevent silent white screen on older Safari/Chrome
+      window.addEventListener('error', function(event) {
+        var loader = document.getElementById('kitkat-initial-loader');
+        if (loader) {
+          loader.innerHTML = '<div style="max-width:320px;margin:auto;"><div style="font-size:36px;margin-bottom:12px;">🍫</div><h2 style="font-size:18px;font-weight:900;color:#1e0506;margin:0 0 8px;">KitKat Daily Wealth</h2><p style="font-size:12px;color:#666;line-height:1.45;margin:0 0 16px;">Connecting to secure servers... If loading takes too long, tap below to reload.</p><button onclick="window.location.reload(true)" style="background:#e50914;color:#fff;border:none;padding:11px 24px;border-radius:24px;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(229,9,20,0.3);">Reload Page 🔄</button></div>';
+        }
+      });
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
