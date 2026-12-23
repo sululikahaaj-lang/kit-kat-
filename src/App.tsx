@@ -4139,7 +4139,7 @@ export default function App() {
                           {/* Plan Image with Limit Badge matching IMG_5079 */}
                           <div className="w-[145px] h-[105px] rounded-2xl overflow-hidden shadow-sm flex-shrink-0 relative border border-red-100/80 bg-neutral-100">
                             <img 
-                              src={getAssetUrl(plan.image || 'assets/aistudio/kitkat_plan_offer.png')} 
+                               src={plan.image || getAssetUrl('assets/aistudio/kitkat_plan_offer.png')}
                               alt={plan.name} 
                               className="w-full h-full object-cover" 
                             />
